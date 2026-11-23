@@ -76,7 +76,8 @@ Courses/programs store trainings as child items `courses/<slug>/<training_id>`.
 - Asset done ⇔ status `done` in manifest (verified by S3 HEAD only if `size` missing).
 - Video source priority: Kinescope `hls_url` → YouTube URL (only if no `hls_url`) → if both fail,
   placeholder with link to original. Both via `yt-dlp -f bestvideo+bestaudio --merge-output-format mp4`
-  into `.tmp/`, upload, delete. YouTube bot-check/sign-in errors → asset `failed`, no workarounds.
+  into `.tmp/`, upload, delete. Course/program promo video (`pack.video`, YouTube-only) is also downloaded.
+  YouTube bot-check/sign-in errors → asset `failed`, no workarounds.
   Only one video occupies local disk at a time per worker.
 - Images inside blog HTML are rewritten to S3 URLs.
 
