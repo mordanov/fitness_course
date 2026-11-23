@@ -93,6 +93,7 @@ class MediaQueue:
         self.http = httpx.AsyncClient(timeout=60, follow_redirects=True,
                                       headers={"referer": SITE_URL + "/", "user-agent": "Mozilla/5.0"})
         self.done = self.failed = self.uploaded = 0
+        self.active: dict[tuple, str] = {}
 
     def start(self) -> None:
         self.workers = [asyncio.create_task(self._worker()) for _ in range(MEDIA_CONCURRENCY)]
@@ -128,6 +129,7 @@ class MediaQueue:
     async def _process(self, item: Item, state: AssetState) -> None:
         lock = self.locks.setdefault(state["s3_key"], asyncio.Lock())
         async with lock:
+            self.active[(item["key"], state["id"])] = f"{state['kind']} {item['key']}"
             try:
                 size = await asyncio.to_thread(self.s3.size, state["s3_key"])
                 if not size:
@@ -142,6 +144,8 @@ class MediaQueue:
                 state.update(status="failed", error=short_error(e))
                 self.failed += 1
                 print(f"  ✗ {state['kind']} for {item['key']}: {state['error']}")
+            finally:
+                self.active.pop((item["key"], state["id"]), None)
             self.manifest.maybe_save()
 
     async def _image(self, state: AssetState) -> int:
@@ -169,7 +173,7 @@ class MediaQueue:
                     errors.append(f"{urlparse(src).hostname}: {short_error(e)}")
                     continue
                 size = out.stat().st_size
-                print(f"  ↑ video {size / 1e6:.0f} MB → {state['s3_key']}")
+                print(f"  ↑ uploading video {size / 1e6:.0f} MB → {state['s3_key']}")
                 await asyncio.to_thread(self.s3.put_file, state["s3_key"], out, "video/mp4")
                 return size
             raise RuntimeError("; ".join(errors) or "no sources")

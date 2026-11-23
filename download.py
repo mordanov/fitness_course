@@ -39,6 +39,23 @@ def write_failures(manifest: Manifest) -> list[dict]:
     return failures
 
 
+def tmp_bytes() -> int:
+    try:
+        return sum(f.stat().st_size for f in config.TMP_DIR.glob("*") if f.is_file())
+    except OSError:
+        return 0
+
+
+async def heartbeat(run: Run, media: MediaQueue, started: float) -> None:
+    while True:
+        await asyncio.sleep(30)
+        mins = (time.monotonic() - started) / 60
+        active = "; ".join(media.active.values()) or "-"
+        print(f"  … {mins:.0f} min | {run.section} {run.pos}/{run.total} | media queued {media.queue.qsize()}, "
+              f"done {media.done}, uploaded {media.uploaded}, failed {media.failed} | "
+              f"tmp {tmp_bytes() / 1e6:.0f} MB | active: {active}", flush=True)
+
+
 async def main() -> int:
     started = time.monotonic()
     check_tools()
@@ -54,6 +71,7 @@ async def main() -> int:
     media.start()
     run = Run(api, manifest, media)
     code = 0
+    hb = asyncio.create_task(heartbeat(run, media, started))
     try:
         for section in config.SECTION_FILTER or config.SECTIONS:
             print(f"== {section}")
@@ -65,6 +83,7 @@ async def main() -> int:
         print(f"STOP: {e}")
         code = 1
     finally:
+        hb.cancel()
         await media.close()
         await api.close()
         manifest.save()
@@ -86,6 +105,7 @@ async def main() -> int:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(line_buffering=True)  # live output under `| tee`
     try:
         sys.exit(asyncio.run(main()))
     except KeyboardInterrupt:

@@ -26,6 +26,7 @@ class Run:
     def __init__(self, api: Api, manifest: Manifest, media: MediaQueue):
         self.api, self.manifest, self.media = api, manifest, media
         self.fetched = self.skipped = self.failed = 0
+        self.section, self.pos, self.total = "", 0, 0
 
     async def list_entries(self, section: str, path: str, list_key: str) -> list[dict]:
         entries, seen = [], set()
@@ -37,6 +38,7 @@ class Run:
             entries.append(e)
             if LIMIT_ITEMS and len(entries) >= LIMIT_ITEMS:
                 break
+        self.section, self.pos, self.total = section, 0, len(entries)
         print(f"{section}: {len(entries)} entries")
         return entries
 
@@ -51,6 +53,7 @@ class Run:
     async def upsert(self, section: str, key: str, slug: str, source_url: str,
                      fetch: Callable[[], Awaitable[dict]], normalise: Callable[[dict], Normalised],
                      title: str = "", force: bool = False) -> Item:
+        self.pos += 1
         old = self.manifest.items.get(key)
         if old and old.get("status") in ("ok", "locked") and not (force or REFETCH_EXISTING):
             self.skipped += 1
@@ -69,7 +72,7 @@ class Run:
                             assets=merge_assets(item.get("assets") or {}, specs))
             item.update(status="ok", error="")
             self.fetched += 1
-            print(f"  ✓ {key}")
+            print(f"  ✓ [{self.pos}/{self.total}] {key}")
         except ApiDenied as e:
             item.update(status="locked", error=short_error(e))
             print(f"  🔒 {key}: {item['error']}")
