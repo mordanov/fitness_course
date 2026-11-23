@@ -25,8 +25,8 @@ All media (images, video, files) goes to a public S3 bucket; only HTML/CSS is st
   (`/programs/filter`, `/courses/filtered`, blog/recipe lists) are called by the SPA with
   parameters/method still to be pinned down in implementation step 1.
 - Video: Kinescope HLS, `hls_url` present in JSON (`training.video.hls_url`, `recipe.kinescope.hls_url`),
-  up to 1080p, H.264/AAC, **no DRM**, manifest fetchable without cookies. Some items also have a
-  YouTube link (not downloaded; used only as fallback embed).
+  up to 1080p, H.264/AAC, **no DRM**, manifest fetchable without cookies. Items may also have a
+  YouTube link (`training.video.video`, `recipe.video_link`, `pack.video`), usually the same video.
 - Images: `s.fitstars.ru`, `kinescopecdn.net`, `static.fitstars.ru`, `*.edgecore.ru`.
 
 ## Architecture
@@ -74,7 +74,9 @@ Courses/programs store trainings as child items `courses/<slug>/<training_id>`.
 
 - Public bucket; URL = `S3_MEDIA_BASE_URL/<uuid>/<name>`; unguessable uuid per item.
 - Asset done ⇔ status `done` in manifest (verified by S3 HEAD only if `size` missing).
-- Video: `yt-dlp -f bestvideo+bestaudio --merge-output-format mp4` into `.tmp/`, upload, delete.
+- Video source priority: Kinescope `hls_url` → YouTube URL (only if no `hls_url`) → if both fail,
+  placeholder with link to original. Both via `yt-dlp -f bestvideo+bestaudio --merge-output-format mp4`
+  into `.tmp/`, upload, delete. YouTube bot-check/sign-in errors → asset `failed`, no workarounds.
   Only one video occupies local disk at a time per worker.
 - Images inside blog HTML are rewritten to S3 URLs.
 
