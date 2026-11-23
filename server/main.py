@@ -1,4 +1,4 @@
-"""Auth-gated static file server for the cooking course offline site."""
+"""Auth-gated static file server for the FitStars clone site."""
 import datetime
 import os
 from pathlib import Path
@@ -19,7 +19,7 @@ _LOGIN_HTML = """\
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Вход — Кулинарный курс</title>
+<title>Вход — FitStars</title>
 <style>
   *, *::before, *::after {{ box-sizing: border-box; }}
   body {{
@@ -61,7 +61,7 @@ _LOGIN_HTML = """\
 </head>
 <body>
 <form method="post" action="/login">
-  <h1>🍳 Кулинарный курс</h1>
+  <h1>🏋️ FitStars</h1>
   {error}
   <label for="email">Email</label>
   <input id="email" name="email" type="email" autocomplete="username" required>
@@ -72,7 +72,7 @@ _LOGIN_HTML = """\
 </body>
 </html>"""
 
-_COOKIE = "cooking_token"
+_COOKIE = "fitstars_token"
 _DAYS = 30
 
 
