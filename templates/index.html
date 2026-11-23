@@ -1,16 +1,11 @@
 {% extends "base.html" %}
-{% set assets_path = "" %}
-
-{% block title %}Все курсы{% endblock %}
-
-{% block header %}
-<h1>Все курсы</h1>
-{% endblock %}
-
+{% from "_macros.html" import card %}
+{% block title %}Главная{% endblock %}
+{% block header %}<h1>FitStars</h1>{% endblock %}
 {% block content %}
-<ul class="training-list">
-{% for t in trainings %}
-  <li><a href="{{ t.id }}/index.html">{{ t.title or t.id }}</a></li>
+<ul class="cards cards-wide">
+{% for s in sections %}
+  {{ card(s.name ~ "/index.html", s.title, s.count ~ " шт.", s.cover) }}
 {% endfor %}
 </ul>
 {% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import card %}
+{% block title %}{{ title }}{% endblock %}
+{% block header %}
+<h1>{{ title }}</h1>
+<input class="search" type="search" placeholder="Поиск по названию…" oninput="filterCards(this.value)">
+{% endblock %}
+{% block content %}
+<ul class="cards" id="cards">
+{% for c in cards %}
+  {{ card(c.href, c.title, c.subtitle, c.image, c.locked) }}
+{% endfor %}
+</ul>
+<script>
+function filterCards(q) {
+  q = q.trim().toLowerCase();
+  document.querySelectorAll('#cards .card').forEach(function (el) {
+    el.style.display = !q || el.dataset.title.indexOf(q) >= 0 ? '' : 'none';
+  });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block crumbs %} / <a href="../index.html">Блог</a>{% endblock %}
+{% block header %}
+<h1>{{ d.title }}</h1>
+<p class="lesson-description">{{ d.subtitle }}{% if d.date %} · {{ d.date }}{% endif %}{% if d.author %} · {{ d.author }}{% endif %}</p>
+{% endblock %}
+{% block content %}
+{% if d.image %}<img class="hero" src="{{ m.img(d.image) }}" alt="">{% endif %}
+{% if d.toc %}
+<nav class="toc"><div class="toc-title">Содержание</div><ol>
+{% for t in d.toc %}<li><a href="#{{ t.id }}">{{ t.name }}</a></li>{% endfor %}
+</ol></nav>
+{% endif %}
+<div class="lesson-content">{{ html | safe }}</div>
+<p class="source"><a href="{{ item.source_url }}" target="_blank" rel="noopener">Оригинал на fitstars.ru</a></p>
+{% endblock %}

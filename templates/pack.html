@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import video, people, inventory %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block crumbs %} / <a href="../index.html">{{ section_title }}</a>{% endblock %}
+{% block header %}
+<h1>{{ d.title }}</h1>
+<p class="lesson-description">{{ d.subtitle }}</p>
+{% endblock %}
+{% block content %}
+{% if d.banner %}<div class="banner"{% if d.banner_color %} style="background: {{ d.banner_color }}"{% endif %}><img src="{{ m.img(d.banner) }}" alt=""></div>{% endif %}
+{% if d.categories %}<ul class="chips">{% for c in d.categories %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+{% if d.video %}{{ video(m.video(d.video), item.source_url) }}{% endif %}
+{% if html %}<div class="lesson-content">{{ html | safe }}</div>{% endif %}
+{% for b in d.blocks %}
+<div class="block"><h3>{{ b.title }}</h3><ul>{% for p in b.points %}<li>{{ p }}</li>{% endfor %}</ul></div>
+{% endfor %}
+{% if d.trainers %}<h2>Тренеры</h2>{{ people(d.trainers, m) }}{% endif %}
+{% if d.inventory %}<h2>Инвентарь</h2>{{ inventory(d.inventory, m) }}{% endif %}
+<h2>Тренировки</h2>
+<ol class="trainings">
+{% for t in trainings %}
+  <li class="{% if not t.ok %}locked{% endif %}">
+    {% if t.ok %}<a href="{{ t.id }}/index.html">{% else %}<div>{% endif %}
+      <div class="t-image">{% if t.image %}<img src="{{ m.img(t.image) }}" alt="" loading="lazy">{% endif %}</div>
+      <div class="t-body"><div class="card-title">{{ t.title }}</div>
+        <div class="card-meta">{% if t.ok %}{{ t.meta }}{% else %}недоступно{% endif %}</div></div>
+    {% if t.ok %}</a>{% else %}</div>{% endif %}
+  </li>
+{% endfor %}
+</ol>
+<p class="source"><a href="{{ item.source_url }}" target="_blank" rel="noopener">Оригинал на fitstars.ru</a></p>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% macro card(href, title, subtitle, image, locked=False) -%}
+<li class="card{% if locked %} locked{% endif %}" data-title="{{ title | lower }}">
+  {% if locked %}<div class="card-link">{% else %}<a class="card-link" href="{{ href }}">{% endif %}
+    <div class="card-image">{% if image %}<img src="{{ image }}" alt="" loading="lazy">{% endif %}</div>
+    <div class="card-body">
+      <div class="card-title">{{ title }}</div>
+      {% if locked %}<div class="card-meta">недоступно</div>
+      {% elif subtitle %}<div class="card-meta">{{ subtitle }}</div>{% endif %}
+    </div>
+  {% if locked %}</div>{% else %}</a>{% endif %}
+</li>
+{%- endmacro %}
+
+{% macro video(src, original) -%}
+{% if src %}
+<video controls preload="metadata" playsinline>
+  <source src="{{ src }}" type="video/mp4">
+  Ваш браузер не поддерживает HTML5 видео.
+</video>
+{% else %}
+<div class="media-failed">
+  Видео недоступно в копии.
+  <a href="{{ original }}" target="_blank" rel="noopener">Открыть оригинал</a>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro people(list, m) -%}
+<ul class="people">
+{% for p in list %}
+  <li>{% if p.avatar %}<img src="{{ m.img(p.avatar) }}" alt="" loading="lazy">{% endif %}<span>{{ p.name }}</span></li>
+{% endfor %}
+</ul>
+{%- endmacro %}
+
+{% macro inventory(list, m) -%}
+<ul class="chips inventory">
+{% for i in list %}
+  <li>{% if i.image %}<img src="{{ m.img(i.image) }}" alt="" loading="lazy">{% endif %}{{ i.name }}</li>
+{% endfor %}
+</ul>
+{%- endmacro %}

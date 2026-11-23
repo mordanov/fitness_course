@@ -3,14 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Курсы{% endblock %}</title>
-<link rel="stylesheet" href="{{ assets_path }}assets/style.css">
-<link rel="icon" type="image/svg+xml" href="{{ assets_path }}assets/favicon.svg">
-<link rel="apple-touch-icon" href="{{ assets_path }}assets/apple-touch-icon.png">
+<title>{% block title %}FitStars{% endblock %} — FitStars</title>
+<link rel="stylesheet" href="{{ root }}assets/style.css">
+<link rel="icon" type="image/svg+xml" href="{{ root }}assets/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="{{ root }}assets/favicon-32.png">
+<link rel="apple-touch-icon" href="{{ root }}assets/apple-touch-icon.png">
 </head>
 <body>
 <div class="page">
   <header>
+    <div class="breadcrumb">
+      <a href="{{ root }}index.html">🏋️ FitStars</a>{% block crumbs %}{% endblock %}
+    </div>
     {% block header %}{% endblock %}
   </header>
   <main>

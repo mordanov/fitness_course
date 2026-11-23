@@ -1,20 +1,23 @@
 {% extends "base.html" %}
-{% set assets_path = "../" %}
-
-{% block title %}{{ training.title or training.id }}{% endblock %}
-
+{% from "_macros.html" import video, inventory %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block crumbs %} / <a href="../../index.html">{{ section_title }}</a> / <a href="../index.html">{{ pack.title }}</a>{% endblock %}
 {% block header %}
-<div class="breadcrumb"><a href="../index.html">← Все курсы</a></div>
-<h1>{{ training.title or training.id }}</h1>
+<h1>{{ d.title }}</h1>
+<p class="lesson-description">{{ d.subtitle }}{% if d.kcal %} · {{ d.kcal }} ккал{% endif %}</p>
 {% endblock %}
-
 {% block content %}
-<ul class="lesson-list">
-{% for l in lessons %}
-  <li><a href="{{ l.id }}/index.html">{{ l.title or l.id }}</a></li>
-{% endfor %}
-{% for l in locked %}
-  <li class="locked">{{ l.title or l.id }} — недоступно</li>
-{% endfor %}
-</ul>
+{{ video(m.video(d.video) if d.video else None, item.source_url) }}
+{% if d.inventory %}<h2>Инвентарь</h2>{{ inventory(d.inventory, m) }}{% endif %}
+{% if description %}<div class="lesson-content">{{ description | safe }}</div>{% endif %}
+{% if d.steps %}<h2>Шаги</h2><ol class="steps">{% for s in d.steps %}<li><p>{{ s }}</p></li>{% endfor %}</ol>{% endif %}
+{% if steps_html %}<div class="lesson-content">{{ steps_html | safe }}</div>{% endif %}
+{% if attention %}<div class="attention">{{ attention | safe }}</div>{% endif %}
+<p class="source"><a href="{{ item.source_url }}" target="_blank" rel="noopener">Оригинал на fitstars.ru</a></p>
+{% endblock %}
+{% block nav %}
+<nav class="nav-lessons">
+  {% if prev %}<a href="../{{ prev.id }}/index.html">← {{ prev.title }}</a>{% else %}<span></span>{% endif %}
+  {% if next %}<a href="../{{ next.id }}/index.html">{{ next.title }} →</a>{% else %}<span></span>{% endif %}
+</nav>
 {% endblock %}
