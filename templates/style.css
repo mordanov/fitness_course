@@ -1,0 +1,297 @@
+/* ─── tokens ─────────────────────────────────────────────────────────────── */
+:root {
+  --primary:        #1B5E70;
+  --primary-hover:  #154A59;
+  --primary-tint:   #E8F4F7;
+  --surface:        #FFFFFF;
+  --bg:             #F6F5F0;
+  --text:           #1A1A1A;
+  --text-muted:     #6B6868;
+  --border:         #DDD9D0;
+  --border-strong:  #B8B3AA;
+  --shadow-sm:      0 1px 3px rgba(0,0,0,.06);
+  --shadow-md:      0 3px 10px rgba(0,0,0,.09), 0 1px 3px rgba(0,0,0,.05);
+  --radius:         8px;
+  --serif:          Georgia, 'Palatino Linotype', Palatino, serif;
+  --sans:           -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --primary:       #5AAEC3;
+    --primary-hover: #72C0D4;
+    --primary-tint:  #0D2E38;
+    --surface:       #1E1E1E;
+    --bg:            #131313;
+    --text:          #E8E6E1;
+    --text-muted:    #9A9790;
+    --border:        #333330;
+    --border-strong: #555550;
+    --shadow-sm:     0 1px 3px rgba(0,0,0,.35);
+    --shadow-md:     0 3px 10px rgba(0,0,0,.45), 0 1px 3px rgba(0,0,0,.25);
+  }
+}
+
+:root[data-theme="dark"] {
+  --primary:       #5AAEC3;
+  --primary-hover: #72C0D4;
+  --primary-tint:  #0D2E38;
+  --surface:       #1E1E1E;
+  --bg:            #131313;
+  --text:          #E8E6E1;
+  --text-muted:    #9A9790;
+  --border:        #333330;
+  --border-strong: #555550;
+  --shadow-sm:     0 1px 3px rgba(0,0,0,.35);
+  --shadow-md:     0 3px 10px rgba(0,0,0,.45), 0 1px 3px rgba(0,0,0,.25);
+}
+
+/* ─── reset & base ──────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--text);
+  background: var(--bg);
+}
+
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:visited { color: var(--primary); }
+a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
+
+/* ─── page shell ─────────────────────────────────────────────────────────── */
+.page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 5rem;
+}
+
+/* ─── header ─────────────────────────────────────────────────────────────── */
+header {
+  margin-bottom: 2.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 2px solid var(--border);
+}
+
+header h1 {
+  font-family: var(--serif);
+  font-size: 1.75rem;
+  font-weight: normal;
+  margin: .375rem 0 0;
+  letter-spacing: -.015em;
+  line-height: 1.2;
+}
+
+.breadcrumb {
+  font-size: .8rem;
+  color: var(--text-muted);
+  margin-bottom: .25rem;
+}
+
+.breadcrumb a { color: var(--text-muted); }
+.breadcrumb a:hover { color: var(--primary); text-decoration: none; }
+
+.lesson-description {
+  color: var(--text-muted);
+  margin: .375rem 0 0;
+  font-size: .95rem;
+}
+
+/* ─── headings ───────────────────────────────────────────────────────────── */
+h2 {
+  font-family: var(--serif);
+  font-size: 1.35rem;
+  font-weight: normal;
+  margin: 2.25rem 0 .75rem;
+  letter-spacing: -.01em;
+}
+
+h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 1.5rem 0 .5rem;
+}
+
+/* ─── training list (index page) ─────────────────────────────────────────── */
+.training-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: .875rem;
+}
+
+.training-list li {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow .15s ease, transform .15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .training-list li { transition: none; }
+}
+
+.training-list li:hover {
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.training-list a {
+  display: block;
+  padding: .875rem 1.125rem;
+  font-size: .975rem;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.training-list a:hover { text-decoration: none; color: var(--primary); }
+
+/* ─── lesson list (training page) ───────────────────────────────────────── */
+.lesson-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  counter-reset: lesson-counter;
+}
+
+.lesson-list li {
+  counter-increment: lesson-counter;
+  display: flex;
+  align-items: baseline;
+  gap: .875rem;
+  padding: .75rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.lesson-list li:first-child { border-top: 1px solid var(--border); }
+
+.lesson-list li::before {
+  content: counter(lesson-counter, decimal-leading-zero);
+  font-family: var(--serif);
+  font-size: .8rem;
+  color: var(--primary);
+  flex-shrink: 0;
+  min-width: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: inherit;
+}
+
+.lesson-list li.locked::before {
+  content: "—";
+  color: var(--border-strong);
+}
+
+.lesson-list a {
+  color: var(--text);
+  font-size: .975rem;
+  flex: 1;
+}
+
+.lesson-list a:hover { color: var(--primary); text-decoration: none; }
+
+.lesson-list li.locked { color: var(--text-muted); font-size: .95rem; }
+
+/* ─── lesson content ─────────────────────────────────────────────────────── */
+.lesson-content { margin-top: 1.5rem; }
+
+.lesson-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius);
+  display: block;
+  margin: 1rem 0;
+}
+
+.lesson-content p { margin: .75rem 0; max-width: 70ch; }
+.lesson-content ul, .lesson-content ol { padding-left: 1.5rem; margin: .75rem 0; }
+.lesson-content li { margin: .25rem 0; }
+
+/* ─── media ──────────────────────────────────────────────────────────────── */
+video {
+  width: 100%;
+  max-width: 860px;
+  margin: 1.25rem 0;
+  display: block;
+  border-radius: var(--radius);
+  background: #000;
+}
+
+audio {
+  width: 100%;
+  margin: 1rem 0;
+  display: block;
+}
+
+/* ─── file download ──────────────────────────────────────────────────────── */
+.file-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .45rem .9rem;
+  background: var(--primary-tint);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+  color: var(--primary);
+  font-size: .875rem;
+  font-weight: 500;
+  margin: .5rem 0;
+  transition: background .12s, color .12s;
+}
+
+.file-link:hover {
+  background: var(--primary);
+  color: #fff;
+  text-decoration: none;
+}
+
+/* ─── media failed ───────────────────────────────────────────────────────── */
+.media-failed {
+  padding: .75rem 1rem;
+  background: #FFF8E1;
+  border: 1px solid #F0C040;
+  border-radius: var(--radius);
+  font-size: .875rem;
+  color: #5A4500;
+  margin: .75rem 0;
+}
+
+.media-failed a { color: #7A5F00; }
+
+/* ─── prev/next nav ──────────────────────────────────────────────────────── */
+.nav-lessons {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-top: 3.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+  gap: 1rem;
+}
+
+.nav-lessons a {
+  color: var(--text-muted);
+  font-size: .875rem;
+  max-width: 46%;
+  line-height: 1.4;
+}
+
+.nav-lessons a:hover { color: var(--primary); text-decoration: none; }
+.nav-lessons span { flex: 1; }
+
+/* ─── responsive ─────────────────────────────────────────────────────────── */
+@media (max-width: 600px) {
+  .page { padding: 1.25rem 1rem 4rem; }
+  header h1 { font-size: 1.4rem; }
+  .training-list { grid-template-columns: 1fr; }
+  .nav-lessons { flex-direction: column; }
+  .nav-lessons a { max-width: 100%; }
+}
