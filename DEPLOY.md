@@ -3,33 +3,31 @@
 ## 1. Build & push Docker image
 
 ```bash
-# From Cooking_course root
-docker build -t ghcr.io/mordanov/cooking-course:latest .
-docker push ghcr.io/mordanov/cooking-course:latest
+# From the repo root
+docker build -t ghcr.io/mordanov/fitstars-course:latest .
+docker push ghcr.io/mordanov/fitstars-course:latest
 ```
 
 ## 2. Upload offline/ to VPS
 
-Copy only the HTML/CSS/JS (or everything if videos aren't on Hetzner yet):
+Only HTML/CSS lives locally; all media is already on S3.
 
 ```bash
-rsync -avz --exclude='*/media/' offline/ user@vps:/srv/cooking-course/offline/
-# or with videos:
-rsync -avz offline/ user@vps:/srv/cooking-course/offline/
+rsync -avz --delete offline/ user@vps:/srv/fitstars-course/offline/
 ```
 
 ## 3. Add to web-folders/docker-compose.yaml
 
 ```yaml
-  cooking-course:
-    image: ghcr.io/mordanov/cooking-course:latest
+  fitstars-course:
+    image: ghcr.io/mordanov/fitstars-course:latest
     restart: unless-stopped
     environment:
-      GC_EMAIL: ${COOKING_GC_EMAIL:?COOKING_GC_EMAIL is required}
-      GC_PASSWORD: ${COOKING_GC_PASSWORD:?COOKING_GC_PASSWORD is required}
-      JWT_SECRET: ${COOKING_JWT_SECRET:?COOKING_JWT_SECRET is required}
+      GC_EMAIL: ${FITSTARS_GC_EMAIL:?FITSTARS_GC_EMAIL is required}
+      GC_PASSWORD: ${FITSTARS_GC_PASSWORD:?FITSTARS_GC_PASSWORD is required}
+      JWT_SECRET: ${FITSTARS_JWT_SECRET:?FITSTARS_JWT_SECRET is required}
     volumes:
-      - /srv/cooking-course/offline:/app/offline:ro
+      - /srv/fitstars-course/offline:/app/offline:ro
     expose:
       - "8000"
 ```
@@ -37,23 +35,23 @@ rsync -avz offline/ user@vps:/srv/cooking-course/offline/
 ## 4. Add to web-folders/sites.yaml
 
 ```yaml
-  - id: cooking-course
+  - id: fitstars-course
     priority: 220
-    cert_label: cooking-course
+    cert_label: fitstars-course
     domain:
-      primary_var: COOKING_PRIMARY_DOMAIN
-      server_names_var: COOKING_SERVER_NAMES
+      primary_var: FITSTARS_PRIMARY_DOMAIN
+      server_names_var: FITSTARS_SERVER_NAMES
     health_path: /health
-    compose_services: [cooking-course]
+    compose_services: [fitstars-course]
 ```
 
 ## 5. Create nginx templates in web-folders/nginx/templates/
 
-**cooking-course-http.conf.template:**
+**fitstars-course-http.conf.template:**
 ```nginx
 server {
     listen 80;
-    server_name ${COOKING_SERVER_NAMES};
+    server_name ${FITSTARS_SERVER_NAMES};
 
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;
@@ -64,17 +62,17 @@ server {
 }
 ```
 
-**cooking-course-http-redirect.conf.template** — same as http above.
+**fitstars-course-http-redirect.conf.template** — same as http above.
 
-**cooking-course-https.conf.template:**
+**fitstars-course-https.conf.template:**
 ```nginx
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
-    server_name ${COOKING_SERVER_NAMES};
+    server_name ${FITSTARS_SERVER_NAMES};
 
-    ssl_certificate /etc/letsencrypt/live/${COOKING_PRIMARY_DOMAIN}/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/${COOKING_PRIMARY_DOMAIN}/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/${FITSTARS_PRIMARY_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${FITSTARS_PRIMARY_DOMAIN}/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_ciphers HIGH:!aNULL:!MD5;
     ssl_session_cache shared:SSL:10m;
@@ -83,7 +81,7 @@ server {
     client_max_body_size 0;
 
     location / {
-        set $backend http://cooking-course:8000;
+        set $backend http://fitstars-course:8000;
         proxy_pass $backend;
         include /etc/nginx/snippets/proxy-common.conf;
         proxy_read_timeout 60s;
@@ -94,11 +92,11 @@ server {
 ## 6. Add env vars to web-folders/.env
 
 ```env
-COOKING_PRIMARY_DOMAIN=cooking.yourdomain.com
-COOKING_SERVER_NAMES=cooking.yourdomain.com
-COOKING_GC_EMAIL=your@email.com
-COOKING_GC_PASSWORD=your_password
-COOKING_JWT_SECRET=$(openssl rand -hex 32)
+FITSTARS_PRIMARY_DOMAIN=fitstars.yourdomain.com
+FITSTARS_SERVER_NAMES=fitstars.yourdomain.com
+FITSTARS_GC_EMAIL=your@email.com
+FITSTARS_GC_PASSWORD=your_password
+FITSTARS_JWT_SECRET=$(openssl rand -hex 32)
 ```
 
 Also add to .env.example (without values).
@@ -107,8 +105,8 @@ Also add to .env.example (without values).
 
 ```bash
 # In web-folders/ on VPS:
-./issue-certificates.sh cooking-course   # if that script exists
+./issue-certificates.sh fitstars-course   # if that script exists
 # or via certbot manually for the domain
 
-docker compose up -d cooking-course
+docker compose up -d fitstars-course
 ```

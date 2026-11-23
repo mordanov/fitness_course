@@ -2,72 +2,71 @@
 
 ## Project
 
-Personal-use tool that creates an **offline copy** of the courses I bought on
-`https://course.welldone.study/` (a **GetCourse** school). Output is a clean static
-HTML site in `./offline/`, served locally with `python -m http.server`, that needs no
-Internet access.
+Personal-use grabber that builds a private **online clone** of the fitstars.ru content I
+paid for. It covers four sections: `/blog/catalog`, `/recipes/catalog`, `/courses/catalog`
+and `/programs/catalog`.
+- Data comes from the core API (`https://core.fitstars.ru/api/v4`). Playwright is used only
+  to log in and capture the API headers.
+- Media (images and videos ≤720p, including YouTube) is uploaded to a public-read S3 bucket.
+- Only HTML/CSS is written locally, to `./offline/`. It is served by the JWT-gated FastAPI
+  app in `server/` (see `DEPLOY.md`).
 
 The user owns a paid account. This is for private, personal viewing only.
+
+Design: `docs/superpowers/specs/2026-11-23-fitstars-clone-design.md`,
+plan: `docs/superpowers/plans/2026-11-23-fitstars-clone.md`.
 
 ## Communication
 
 - Reply to the user in **Russian**. Code, comments, commits, logs: English.
-- Be concise. Ask before making decisions not covered by this file or `PROMPT.md`.
+- Be concise. Ask before making decisions not covered by this file or the spec.
 
 ## Hard rules
 
 - **Never** commit or print secrets. Credentials live only in `.env`
-  (`GC_EMAIL`, `GC_PASSWORD`). Browser state/cookies live in `.auth/`.
-- `.gitignore` must contain: `.env`, `.auth/`, `offline/`, `recon/`, `.venv/`,
+  (`GC_EMAIL`, `GC_PASSWORD`, `S3_MEDIA_BASE_URL`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`).
+  Browser state lives in `.auth/`.
+- `.gitignore` must contain: `.env`, `.auth/`, `offline/`, `recon/`, `.tmp/`, `.venv/`,
   `__pycache__/`, `*.log`.
-- **Do not bypass DRM** (Widevine/FairPlay-encrypted streams). If a stream is DRM-protected,
-  mark it as failed with reason `drm` and move on.
-- Be polite to the server: one page-navigation worker, 2–3 concurrent media downloads,
-  random 1–3 s pause between page navigations, exponential backoff on 429/5xx.
-  Never parallelise logins. Stop the run if the session gets logged out twice in a row.
-- Read-only: never submit forms other than login, never post homework/comments,
-  never click "complete lesson"-type buttons.
+- **Do not bypass DRM.** DRM-protected streams are marked `drm` and skipped.
+- Be polite: one API worker, random 1–3 s pause between API calls, `MEDIA_CONCURRENCY`
+  (2) parallel media transfers, exponential backoff on 429/5xx. Never parallelise logins.
+  Stop the run if two re-logins happen with no successful call in between.
+- Read-only: the only form ever submitted is login. Never call mutating endpoints
+  (likes, progress, comments, "complete" buttons).
+- Big files never stay on disk: videos go through `.tmp/` and are deleted after upload.
 
 ## Stack
 
-- Python 3 in the existing `.venv`. Dependencies in `requirements.txt`
-  (`playwright`, `python-dotenv`, `beautifulsoup4`, `jinja2`, `httpx` if needed).
-- Playwright (Chromium) for login, page rendering and network interception.
-- System `yt-dlp` and `ffmpeg` (Homebrew) for HLS/DASH → mp4. Check they exist at
-  startup and print the `brew install` command if missing.
-- Entry point: `python download.py` — **no CLI options**. Tunables are constants in
-  `config.py`.
+- Python 3 in `.venv`, deps in `requirements.txt` (playwright, httpx, boto3, jinja2,
+  beautifulsoup4, python-dotenv). System `yt-dlp` + `ffmpeg` (Homebrew), checked at startup.
+- Entry point: `python download.py`, **no CLI options**. Tunables are constants in `config.py`.
+- Code: `fitstars/` (api, auth, assets, s3, manifest, run, render, html, models,
+  `sections/{recipes,blog,packs}.py`), templates in `templates/`.
 
 ## Domain glossary
 
-- **Training (тренинг)** — a GetCourse course/stream, URL `/teach/control/stream/view/id/<id>`.
-  A training may contain nested sub-trainings and/or lessons.
-- **Lesson (урок)** — a page with content blocks, URL like `/teach/control/lesson/view/id/<id>`
-  or `/pl/teach/control/lesson/view?id=<id>`.
-- **Media** — video, audio, or attached file belonging to a lesson.
-- **Locked lesson** — visible in the list but not accessible (schedule/homework gate).
+- **Section** — one of `blog`, `recipes`, `courses`, `programs`.
+- **Post** — a blog article (`/blog/<category>/<slug>`).
+- **Recipe** — `/recipes/<slug>`: ingredients, steps, nutrition, optional video.
+- **Pack** — a course or program (`/courses/<slug>`, `/programs/<slug>`) holding trainings.
+- **Training** — one workout/lesson inside a pack; item key `<section>/<slug>/<id>`.
+- **Locked** — visible in the catalog but not available to the account; listed greyed out
+  as "недоступно".
+- **Asset** — an image or video of an item, stored in S3 under a content-addressed key
+  (`img/<sha1>.<ext>`, `video/<sha1>.mp4`).
 - **Manifest** — `offline/manifest.json`, the source of truth for incremental runs.
 
 ## Behaviour requirements
 
-- Scope: **all trainings available to the account** (start at `/teach/control/stream`),
-  recursing into sub-trainings. Known examples:
-  `/teach/control/stream/view/id/934751868`, `/teach/control/stream/view/id/934566154`.
-- Content to save: lesson text + images, video (max available quality), audio,
-  attached files (PDF etc., typically `/fileservice/file/download/...`).
-- Output = own clean templates (table of contents + lesson pages), no GetCourse chrome/JS.
-  Videos use native `<video controls>`, audio `<audio controls>`. All URLs relative.
-- Locked lessons: skip, but list them in the TOC greyed out as "недоступно".
-- Failures: skip, log, continue. Lesson page shows a placeholder with a link to the
-  original URL for each failed media item. Print a failure summary at the end and write
-  `offline/failures.json`.
-- Incremental: re-running resumes interrupted downloads and only re-fetches lessons that
-  are new or whose content hash changed. Already-downloaded media is never re-downloaded
-  unless its file is missing or zero-sized. Write files atomically (`*.part` → rename).
+- Failures: skip, log, continue. Pages show a placeholder with a link to the original for
+  any missing video. A summary is printed and `offline/failures.json` is written.
+- Incremental: existing ok items are skipped, a pack is re-fetched when its trainings count
+  changes, and S3 objects that already exist are never re-uploaded. Atomic writes
+  (`*.part` → rename).
 
 ## Workflow
 
-- Phase 0 (recon) and the plan need explicit user approval before writing the
-  downloader — see `PROMPT.md`.
-- No automated tests. Verify manually on one lesson, then one training, then everything.
+- No automated tests. Verify on one item, then one pack, then everything
+  (`SLUG_FILTER` / `SECTION_FILTER` / `LIMIT_ITEMS`).
 - Commit after each working milestone with a clear message.
