@@ -3,3 +3,4 @@ python-dotenv
 beautifulsoup4
 jinja2
 httpx
+boto3

@@ -20,12 +20,21 @@ All media (images, video, files) goes to a public S3 bucket; only HTML/CSS is st
 - API requires headers `authorization: Bearer …`, `api-token`, `x-device` (+ origin/referer).
   They are captured in memory from a live browser request after login; never logged or stored in git.
   Auth state persists in `.auth/fitstars.json`; login page `https://fitstars.ru/login`.
-- Endpoints (GET): `/blog/posts/<category>/<slug>`, `/recipes/<slug>`, `/courses/<slug>`,
-  `/programs/<slug>`, `/courses|programs/<slug>/trainings/<id>`. Catalog list endpoints
-  (`/programs/filter`, `/courses/filtered`, blog/recipe lists) are called by the SPA with
-  parameters/method still to be pinned down in implementation step 1.
-- Video: Kinescope HLS, `hls_url` present in JSON (`training.video.hls_url`, `recipe.kinescope.hls_url`),
-  up to 1080p, H.264/AAC, **no DRM**, manifest fetchable without cookies. Items may also have a
+- Catalog lists (POST, body `{"page": N, "sort": {"by": ..., "direction": "desc"}}`, paginated,
+  stop when `links.next` is null): `/blog/posts` → `posts[]` (15/page, ~2600),
+  `/recipes` → `recipes[]` (12/page, ~280), `/courses/filtered` → `courses[]` (53),
+  `/programs/filter` → `packs[]` (16/page, 359). List entries carry `slug`; blog entries carry
+  `main_category.slug`; pack entries carry `is_enabled_for_user` and `trainings_count`.
+- Details (GET): `/blog/posts/<main_category.slug>/<slug>` → `post` (403 without the category),
+  `/recipes/<slug>` → `recipe`, `/courses/<slug>` → `course`, `/programs/<slug>` → `pack`,
+  `/courses|programs/<slug>/trainings/<id>` → `training`.
+  Trainings of a pack: POST `/courses|programs/<slug>/trainings` `{"page":1}` → `trainings[]` (not paginated).
+- Blog `content` contains Twig placeholders (`{{ banner_block|raw }}`, `{{ post_123|raw }}`) — stripped.
+- The subscription enables everything: all 412 packs are `is_enabled_for_user=true`,
+  ~5250 trainings, ~1840 h of video → ~2.5–3.5 TB in S3 at 720p.
+- Video: Kinescope HLS, `hls_url` present in JSON (`training.video.hls_url`, `recipe.kinescope.hls_url`,
+  `pack.kinescope.hls_url`), up to 1080p (we take **max 720p**), H.264/AAC, **no DRM**,
+  manifest fetchable without cookies. Items may also have a
   YouTube link (`training.video.video`, `recipe.video_link`, `pack.video`), usually the same video.
 - Images: `s.fitstars.ru`, `kinescopecdn.net`, `static.fitstars.ru`, `*.edgecore.ru`.
 
@@ -34,12 +43,15 @@ All media (images, video, files) goes to a public S3 bucket; only HTML/CSS is st
 ```
 download.py              entry point, no CLI options
 config.py                constants (BASE_URL, API_URL, OUTPUT_DIR, concurrency, delays, limits)
+fitstars/models.py       data contracts (Item, AssetSpec, AssetState) + small constructors
 fitstars/auth.py         Playwright login, storage state reuse, capture API headers
 fitstars/api.py          httpx client: headers, polite delay, backoff on 429/5xx, logout detection
-fitstars/sections/       blog.py, recipes.py, courses.py, programs.py — list + fetch + normalise
-fitstars/assets.py       download image/file (httpx) or video (yt-dlp) to .tmp/, upload, delete
+fitstars/html.py         clean API HTML (Twig, scripts), rewrite images/links at render time
+fitstars/sections/       blog.py, recipes.py, packs.py (courses + programs) — list + fetch + normalise
+fitstars/run.py          shared upsert: fetch → hash → normalise → merge assets → enqueue media
+fitstars/assets.py       media queue: image (httpx, in memory) or video (yt-dlp → .tmp/) → S3 → delete
 fitstars/s3.py           boto3 client (endpoint + bucket derived from S3_MEDIA_BASE_URL), multipart upload
-fitstars/manifest.py     load/save offline/manifest.json atomically
+fitstars/manifest.py     load/save offline/manifest.json atomically (throttled)
 fitstars/render.py       Jinja2 → offline/ from manifest only
 templates/               base, index, section, article, recipe, pack (course/program), training, style.css
 server/main.py           FastAPI JWT login + static offline/ (unchanged except branding/cookie name)
@@ -55,11 +67,13 @@ JSON → hash → if new/changed: normalise, register assets → process pending
 {
   "items": {
     "recipes/<slug>": {
-      "section": "recipes", "slug": "...", "title": "...", "uuid": "<uuid4>",
+      "key": "recipes/<slug>", "section": "recipes", "slug": "...", "title": "...",
+      "status": "ok|failed|locked", "error": "", "source_url": "https://fitstars.ru/...",
       "hash": "<sha256 of API JSON>", "data": { "...normalised fields..." },
       "assets": {
-        "<source_url>": {"kind": "image|video|file", "s3_key": "<uuid>/<name>",
-                          "status": "pending|done|failed", "size": 0, "error": ""}
+        "<primary source url>": {"kind": "image|video", "sources": ["hls", "youtube"],
+                                 "s3_key": "img/<sha1>.png | video/<sha1>.mp4",
+                                 "status": "pending|done|failed", "size": 0, "error": ""}
       }
     }
   },
@@ -68,15 +82,21 @@ JSON → hash → if new/changed: normalise, register assets → process pending
 ```
 
 Courses/programs store trainings as child items `courses/<slug>/<training_id>`.
-`uuid` is stable across re-parses so S3 URLs never change.
+Incremental: an existing `ok`/`locked` item is not re-fetched (`REFETCH_EXISTING = False`), except a
+pack whose `trainings_count` in the catalog changed. `failed` items are retried every run.
 
 ## Media / S3
 
-- Public bucket; URL = `S3_MEDIA_BASE_URL/<uuid>/<name>`; unguessable uuid per item.
-- Asset done ⇔ status `done` in manifest (verified by S3 HEAD only if `size` missing).
-- Video source priority: Kinescope `hls_url` → YouTube URL (only if no `hls_url`) → if both fail,
-  placeholder with link to original. Both via `yt-dlp -f bestvideo+bestaudio --merge-output-format mp4`
-  into `.tmp/`, upload, delete. Course/program promo video (`pack.video`, YouTube-only) is also downloaded.
+- Objects are uploaded with `ACL=public-read` (the bucket itself is private; verified 2026-11-23).
+  URL = `S3_MEDIA_BASE_URL/<key>`. Keys are content-addressed by source URL, so they are stable,
+  deduplicated across items, and unguessable without the source URL:
+  images `img/<sha1(url)><ext>`, videos `video/<sha1(primary source url)>.mp4`.
+- Asset done ⇔ status `done` in manifest. Before downloading, an S3 HEAD on the key skips work
+  already uploaded (by another item or an interrupted run).
+- Video source priority: Kinescope `hls_url` → YouTube URL → if both fail, placeholder with link
+  to original. Both via `yt-dlp -f "bestvideo[height<=720]+bestaudio/best[height<=720]/best"
+  --merge-output-format mp4` into `.tmp/`, upload (multipart), delete.
+  Course/program promo video (`pack.kinescope.hls_url`, `pack.video`) is also downloaded.
   YouTube bot-check/sign-in errors → asset `failed`, no workarounds.
   Only one video occupies local disk at a time per worker.
 - Images inside blog HTML are rewritten to S3 URLs.
@@ -100,13 +120,15 @@ All internal links relative; media from S3.
 
 - Item/asset failure: skip, log, placeholder with link to original, entry in `failures.json`,
   retried on next run.
-- 429/5xx: exponential backoff. 401/403: re-capture headers once; two consecutive logouts → stop.
+- 429/5xx: exponential backoff. 401/403: re-capture headers (re-login if the browser session is
+  gone) and retry once; still 401/403/404 → item `locked`. Two re-logins in a row without a
+  successful API call in between → stop the run.
 - DRM detected: fail with reason `drm`.
 
 ## Politeness / rules
 
-One API worker, random 1–3 s between item requests, 2 concurrent media transfers, read-only
-(GET only; login is the only form submit). Secrets only in `.env`.
+One API worker, random 1–3 s between API calls, 2 concurrent media transfers, read-only
+(GET details + listing POSTs only; login is the only form submit). Secrets only in `.env`.
 
 ## Verification (manual)
 
