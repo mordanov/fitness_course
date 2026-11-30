@@ -11,20 +11,27 @@ JWT-gated FastAPI server in `server/` (see `DEPLOY.md`).
 ## Requirements
 
 - Python 3 with `.venv`, `pip install -r requirements.txt`, `playwright install chromium`
-- `brew install yt-dlp ffmpeg`
+- `brew install yt-dlp ffmpeg` (keep yt-dlp current: `brew upgrade yt-dlp`; YouTube needs its `deno` dependency)
 - `.env` (see `.env.example`): `GC_EMAIL`, `GC_PASSWORD` (fitstars login), `S3_MEDIA_BASE_URL`
   (`https://<endpoint>/<bucket>`), `S3_ACCESS_KEY`, `S3_SECRET_KEY`
 
 ## Usage
 
 ```bash
-.venv/bin/python download.py | tee run.log
+.venv/bin/python download.py | tee -a run.log
+.venv/bin/python verify.py | tee -a verify.log   # check S3 media; broken ones are re-queued
 cd offline && python -m http.server 8000   # local preview
 ```
 
 A Chromium window opens once to log in. After that, headers are captured and the run goes through the API.
 The run is incremental: re-running only fetches new, failed or changed packs, and S3 objects that
 already exist are never uploaded again. Interrupting with Ctrl-C is safe.
+On network errors (DNS, connection) media workers wait for the network to come back and retry
+instead of failing; yt-dlp aborts on missing HLS fragments, so incomplete videos are never uploaded.
+
+`verify.py` checks every `done` asset: it must exist in S3 with the recorded size, and videos must be
+complete (ffprobe frame counts vs container duration vs source duration). Broken objects are deleted
+and set to `pending`; re-run `download.py` to fetch them. Stale multipart uploads are aborted.
 
 ## Configuration (`config.py`, no CLI options)
 

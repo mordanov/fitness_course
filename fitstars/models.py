@@ -14,6 +14,8 @@ class AssetState(AssetSpec):
     status: Literal["pending", "done", "failed", "drm"]
     size: NotRequired[int]
     error: NotRequired[str]
+    source: NotRequired[str]         # video: the source that was actually downloaded
+    verified: NotRequired[bool]      # video: passed verify.py completeness check
 
 
 class Item(TypedDict, total=False):

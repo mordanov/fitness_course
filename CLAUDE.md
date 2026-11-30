@@ -40,7 +40,7 @@ plan: `docs/superpowers/plans/2026-11-23-fitstars-clone.md`.
 
 - Python 3 in `.venv`, deps in `requirements.txt` (playwright, httpx, boto3, jinja2,
   beautifulsoup4, python-dotenv). System `yt-dlp` + `ffmpeg` (Homebrew), checked at startup.
-- Entry point: `python download.py`, **no CLI options**. Tunables are constants in `config.py`.
+- Entry point: `python download.py`, **no CLI options**. `python verify.py` checks S3 media and re-queues broken videos. Tunables are constants in `config.py`.
 - Code: `fitstars/` (api, auth, assets, s3, manifest, run, render, html, models,
   `sections/{recipes,blog,packs}.py`), templates in `templates/`.
 

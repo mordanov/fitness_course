@@ -4,10 +4,13 @@ import asyncio
 import hashlib
 import mimetypes
 import shutil
+import socket
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
+from botocore.exceptions import BotoCoreError
 
 from config import MEDIA_CONCURRENCY, SITE_URL, TMP_DIR, YTDLP_FORMAT
 from fitstars.manifest import Manifest
@@ -17,6 +20,16 @@ from fitstars.s3 import S3
 _IMG_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg", ".avif"}
 _FATAL = ("sign in to confirm", "private video", "video unavailable", "this video is not available",
           "has been removed", "http error 404", "http error 403")
+_NETWORK = ("failed to resolve", "nodename nor servname", "name resolution", "could not connect to the endpoint",
+            "connection reset", "connection refused", "connection aborted", "network is unreachable",
+            "remote end closed", "timed out", "io error")
+NET_RETRIES = 5  # per asset: wait for the network to come back and retry instead of failing
+
+
+def is_network(e: BaseException) -> bool:
+    if isinstance(e, (httpx.TransportError, ConnectionError, BotoCoreError)) and not isinstance(e, DrmError):
+        return True
+    return any(m in str(e).lower() for m in _NETWORK)
 
 
 class DrmError(Exception):
@@ -64,7 +77,7 @@ def _image_type(header: str, data: bytes, url: str) -> str:
 async def _yt_dlp(url: str, out: Path) -> None:
     cmd = ["yt-dlp", "--no-playlist", "--quiet", "--no-warnings", "--no-progress",
            "-f", YTDLP_FORMAT, "--merge-output-format", "mp4", "--concurrent-fragments", "4",
-           "--retries", "10", "--fragment-retries", "10", "--referer", SITE_URL + "/",
+           "--retries", "10", "--fragment-retries", "10", "--abort-on-unavailable-fragments", "--referer", SITE_URL + "/",
            "-o", str(out), url]
     last = ""
     for attempt in range(3):
@@ -94,6 +107,7 @@ class MediaQueue:
                                       headers={"referer": SITE_URL + "/", "user-agent": "Mozilla/5.0"})
         self.done = self.failed = self.uploaded = 0
         self.active: dict[tuple, str] = {}
+        self.net_lock = asyncio.Lock()
 
     def start(self) -> None:
         self.workers = [asyncio.create_task(self._worker()) for _ in range(MEDIA_CONCURRENCY)]
@@ -131,10 +145,17 @@ class MediaQueue:
         async with lock:
             self.active[(item["key"], state["id"])] = f"{state['kind']} {item['key']}"
             try:
-                size = await asyncio.to_thread(self.s3.size, state["s3_key"])
-                if not size:
-                    size = await (self._image(state) if state["kind"] == "image" else self._video(state))
-                    self.uploaded += 1
+                for attempt in range(NET_RETRIES + 1):
+                    try:
+                        size = await self._transfer(state)
+                        break
+                    except DrmError:
+                        raise
+                    except Exception as e:  # noqa: BLE001
+                        if attempt == NET_RETRIES or not is_network(e):
+                            raise
+                        print(f"  ⚠ network error for {item['key']}: {short_error(e)}")
+                        await self._wait_online()
                 state.update(status="done", size=size, error="")
                 self.done += 1
             except DrmError:
@@ -147,6 +168,27 @@ class MediaQueue:
             finally:
                 self.active.pop((item["key"], state["id"]), None)
             self.manifest.maybe_save()
+
+    async def _transfer(self, state: AssetState) -> int:
+        size = await asyncio.to_thread(self.s3.size, state["s3_key"])
+        if not size:
+            size = await (self._image(state) if state["kind"] == "image" else self._video(state))
+            self.uploaded += 1
+        return size
+
+    async def _wait_online(self) -> None:
+        """Block (all workers share one waiter) until S3 and kinescope are reachable again."""
+        async with self.net_lock:
+            started = time.monotonic()
+            while True:
+                await asyncio.sleep(30)
+                try:
+                    await asyncio.to_thread(socket.getaddrinfo, "kinescope.io", 443)
+                    await asyncio.to_thread(self.s3.check)
+                    break
+                except Exception:  # noqa: BLE001
+                    print(f"  ⚠ offline for {(time.monotonic() - started) / 60:.0f} min, waiting...")
+            print(f"  ✓ network is back after {time.monotonic() - started:.0f} s, retrying")
 
     async def _image(self, state: AssetState) -> int:
         r = await self.http.get(state["sources"][0])
@@ -175,6 +217,7 @@ class MediaQueue:
                 size = out.stat().st_size
                 print(f"  ↑ uploading video {size / 1e6:.0f} MB → {state['s3_key']}")
                 await asyncio.to_thread(self.s3.put_file, state["s3_key"], out, "video/mp4")
+                state["source"] = src
                 return size
             raise RuntimeError("; ".join(errors) or "no sources")
         finally:
