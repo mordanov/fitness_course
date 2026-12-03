@@ -1,5 +1,6 @@
 package ru.fitstars.tv
 
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,23 +22,44 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 @OptIn(UnstableApi::class)
 @Composable
 internal fun PlaybackScreen(
     api: TvApi,
     token: String,
-    mediaId: String,
+    target: PlaybackTarget,
     onUnauthorized: () -> Unit,
     onClose: () -> Unit,
+    onWatched: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val player = remember { ExoPlayer.Builder(context).build() }
     var error by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     var renewed by remember { mutableStateOf(false) }
+    val progress = remember { WatchProgress() }
+    var tracking by remember { mutableStateOf(false) }
+    var reported by remember { mutableStateOf(false) }
+    fun reportIfEligible(completedDuration: Long? = null) {
+        if (!reported && progress.eligible(SystemClock.elapsedRealtime(), completedDuration)) {
+            reported = true
+            onWatched(target.key)
+        }
+    }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                progress.setPlaying(isPlaying, SystemClock.elapsedRealtime())
+                tracking = isPlaying
+                reportIfEligible()
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) reportIfEligible(player.duration)
+            }
+
             override fun onPlayerError(failure: PlaybackException) {
                 if (!renewed && failure.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
                     renewed = true
@@ -48,14 +70,24 @@ internal fun PlaybackScreen(
             }
         }
         player.addListener(listener)
-        onDispose { player.release() }
+        onDispose {
+            reportIfEligible()
+            player.removeListener(listener)
+            player.release()
+        }
     }
-    LaunchedEffect(mediaId, attempt) {
+    LaunchedEffect(tracking, reported) {
+        while (tracking && !reported) {
+            delay(progress.remaining(SystemClock.elapsedRealtime()))
+            reportIfEligible()
+        }
+    }
+    LaunchedEffect(target, attempt) {
         val position = player.currentPosition
         val play = attempt == 0 || player.playWhenReady
         error = false
         try {
-            val link = api.media(token, mediaId)
+            val link = api.media(token, target.mediaId)
             player.setMediaItem(MediaItem.fromUri(link.url), position)
             player.prepare()
             player.playWhenReady = play

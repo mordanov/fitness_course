@@ -48,10 +48,20 @@ class FitStarsApi(
         else PairingResult.Accepted(json.decodeFromString(response))
     }
 
-    override suspend fun packs(token: String, section: Section, offset: Int, limit: Int): PackPage =
+    override suspend fun logout(token: String) {
+        send(Request.Builder().url(url("logout").build()).post("".toRequestBody()), token)
+    }
+
+    override suspend fun categories(token: String, section: Section): List<String> =
+        json.decodeFromString<Categories>(send(Request.Builder().url(
+            url("categories").addQueryParameter("section", section.name.lowercase()).build(),
+        ), token)).categories
+
+    override suspend fun packs(token: String, section: Section, offset: Int, limit: Int, category: String?): PackPage =
         json.decodeFromString(send(Request.Builder().url(
             url("packs").addQueryParameter("section", section.name.lowercase())
-                .addQueryParameter("offset", offset.toString()).addQueryParameter("limit", limit.toString()).build(),
+                .addQueryParameter("offset", offset.toString()).addQueryParameter("limit", limit.toString())
+                .apply { if (category != null) addQueryParameter("category", category) }.build(),
         ), token))
 
     override suspend fun pack(token: String, section: Section, slug: String): Pack =
@@ -59,4 +69,26 @@ class FitStarsApi(
 
     override suspend fun media(token: String, id: String): MediaLink =
         json.decodeFromString(send(Request.Builder().url(url("media", id).build()), token))
+
+    override suspend fun profile(token: String, list: ProfileList, offset: Int, limit: Int): ProfilePage =
+        json.decodeFromString(send(Request.Builder().url(
+            url("profile", list.path).addQueryParameter("offset", offset.toString())
+                .addQueryParameter("limit", limit.toString()).build(),
+        ), token))
+
+    override suspend fun favorite(token: String, key: String): Boolean =
+        json.decodeFromString<FavoriteState>(send(Request.Builder().url(
+            url("profile", "favorite").addQueryParameter("key", key).build(),
+        ), token)).enabled
+
+    override suspend fun setFavorite(token: String, key: String, enabled: Boolean): Boolean =
+        json.decodeFromString<FavoriteState>(send(Request.Builder().url(url("profile", "favorite").build())
+            .post(json.encodeToString(FavoriteChange.serializer(), FavoriteChange(key, enabled))
+                .toRequestBody(contentType)), token)).enabled
+
+    override suspend fun watch(token: String, key: String) {
+        val result = json.decodeFromString<WatchResult>(send(Request.Builder().url(url("profile", "watch").build())
+            .post(json.encodeToString(WatchEvent.serializer(), WatchEvent(key)).toRequestBody(contentType)), token))
+        if (!result.saved) throw IOException("Watch event was not saved")
+    }
 }
