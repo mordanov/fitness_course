@@ -28,7 +28,7 @@ def test_only_initiating_tv_can_redeem_approval_once_across_workers(tmp_path):
     assert results.count(None) == 1
     session_id = second.session_id(session.token)
     assert session_id is not None
-    assert second.revoke(session_id)
+    assert second.revoke(session_id, "web-owner", source="web")
     assert first.session_id(session.token) is None
 
 

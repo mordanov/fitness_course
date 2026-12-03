@@ -72,9 +72,13 @@ def test_additional_logins_can_pair_but_cannot_manage_shared_tv_sessions(tmp_pat
             "device_secret": pairing["device_secret"],
         }).status_code == 200
         assert "Отключить ТВ" not in browser.get("/tv/pair").text
+        assert "История подключений" not in browser.get("/tv/pair").text
 
         assert browser.post("/login", data={"email": "owner@example.test", "password": "test-owner"}).status_code == 303
         owner_page = browser.get("/tv/pair").text
+        assert 'rel="stylesheet" href="/assets/style.css"' in owner_page
+        assert "История подключений" in owner_page and "Подключил: sasha" in owner_page
+        assert re.search(r'<time datetime="[^"]+">[^<]+ UTC</time>', owner_page)
         revoke = re.search(r'action="(/tv/sessions/[^"]+/revoke)"', owner_page)[1]
         assert browser.post("/login", data={"email": "luda", "password": "test-luda"}).status_code == 303
         csrf = re.search(r'name="csrf" value="([^"]+)"', browser.get("/tv/pair").text)[1]
@@ -85,3 +89,8 @@ def test_additional_logins_can_pair_but_cannot_manage_shared_tv_sessions(tmp_pat
         browser.cookies.set("fitstars_token", legacy)
         csrf = re.search(r'name="csrf" value="([^"]+)"', browser.get("/tv/pair").text)[1]
         assert browser.post(revoke, data={"csrf": csrf}).status_code == 303
+        history = browser.get("/tv/pair").text
+        assert "Подключил: sasha" in history and "Отключил: owner@example.test" in history
+        assert history.count("<time ") == 2
+        assert "Отключить ТВ" not in history
+        assert browser.post(revoke, data={"csrf": csrf}).status_code == 404

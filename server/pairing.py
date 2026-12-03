@@ -3,6 +3,7 @@ import secrets
 import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -15,6 +16,21 @@ class PairingExpired(Exception):
 
 class PairingThrottled(Exception):
     pass
+
+
+SESSION_LIFETIME = timedelta(days=30)
+
+
+@dataclass(frozen=True)
+class TvConnection:
+    id: str
+    connected: float
+    connected_by: str | None
+    expires: float
+    disconnected: float | None
+    disconnected_by: str | None
+    source: str | None
+    active: bool
 
 
 def _hash(value: str) -> str:
@@ -47,9 +63,18 @@ class SQLitePairings:
                     id TEXT PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE,
                     account TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS tv_connection (
+                    id TEXT PRIMARY KEY, connected REAL NOT NULL, connected_by TEXT,
+                    expires REAL NOT NULL, disconnected REAL, disconnected_by TEXT, source TEXT
+                );
+                CREATE INDEX IF NOT EXISTS tv_connection_recent ON tv_connection(connected DESC, id DESC);
                 DELETE FROM pairing_account WHERE digest NOT IN (SELECT digest FROM pairing);
                 DELETE FROM session_account WHERE id NOT IN (SELECT id FROM session);
             """)
+            db.execute("""
+                INSERT OR IGNORE INTO tv_connection(id, connected, connected_by, expires)
+                SELECT id, expires - ?, account, expires FROM session LEFT JOIN session_account USING(id)
+            """, (SESSION_LIFETIME.total_seconds(),))
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -118,11 +143,14 @@ class SQLitePairings:
                 return PairingPending()
             db.execute("DELETE FROM pairing WHERE digest = ?", (digest,))
             token = secrets.token_urlsafe(32)
-            expires = now + timedelta(days=30)
+            expires = now + SESSION_LIFETIME
             session_id = secrets.token_urlsafe(18)
             db.execute("INSERT INTO session VALUES (?, ?, ?)", (session_id, _hash(token), expires.timestamp()))
             if row[1] is not None:
                 db.execute("INSERT INTO session_account VALUES (?, ?)", (session_id, row[1]))
+            db.execute("""
+                INSERT INTO tv_connection(id, connected, connected_by, expires) VALUES (?, ?, ?, ?)
+            """, (session_id, now.timestamp(), row[1], expires.timestamp()))
             return TvSession(token=token, expires_at=expires)
 
     def session_id(self, token: str) -> str | None:
@@ -135,12 +163,22 @@ class SQLitePairings:
                 SELECT id, account FROM session LEFT JOIN session_account USING(id) WHERE digest = ? AND expires > ?
             """, (_hash(token), self.clock().timestamp())).fetchone()
 
-    def sessions(self) -> list[str]:
+    def history(self, offset: int, limit: int) -> list[TvConnection]:
         with self._connect() as db:
-            rows = db.execute("SELECT id FROM session WHERE expires > ? ORDER BY rowid DESC",
-                              (self.clock().timestamp(),))
-            return [row[0] for row in rows]
+            rows = db.execute("""
+                SELECT id, connected, connected_by, tv_connection.expires, disconnected, disconnected_by, source,
+                       session.id IS NOT NULL AND session.expires > ?
+                FROM tv_connection LEFT JOIN session USING(id)
+                ORDER BY connected DESC, id DESC LIMIT ? OFFSET ?
+            """, (self.clock().timestamp(), limit, offset))
+            return [TvConnection(*row) for row in rows]
 
-    def revoke(self, session_id: str) -> bool:
+    def revoke(self, session_id: str, account: str | None, *, source: str) -> bool:
+        now = self.clock().timestamp()
         with self._connect() as db:
-            return bool(db.execute("DELETE FROM session WHERE id = ?", (session_id,)).rowcount)
+            if not db.execute("DELETE FROM session WHERE id = ? AND expires > ?", (session_id, now)).rowcount:
+                return False
+            db.execute("""
+                UPDATE tv_connection SET disconnected = ?, disconnected_by = ?, source = ? WHERE id = ?
+            """, (now, account, source, session_id))
+            return True

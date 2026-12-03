@@ -87,6 +87,8 @@ def test_profiles_are_isolated_and_tv_records_the_exact_video(tmp_path, monkeypa
         restarted.post("/login", data={"email": "owner", "password": "test-pass"})
         history = restarted.get("/api/profile/history").json()["items"]
         assert [item["training_id"] for item in history] == ["1", "2"]
+        log = restarted.get("/tv/pair").text
+        assert "Подключил: owner" in log and "Отключил: owner (на ТВ)" in log
 
 
 def test_legacy_tv_sessions_keep_catalogue_without_access_to_any_profile(tmp_path):
@@ -95,8 +97,16 @@ def test_legacy_tv_sessions_keep_catalogue_without_access_to_any_profile(tmp_pat
         db.execute("CREATE TABLE session(id TEXT PRIMARY KEY, digest TEXT NOT NULL UNIQUE, expires REAL NOT NULL)")
         db.execute("INSERT INTO session VALUES (?, ?, ?)",
                    ("legacy", hashlib.sha256(token.encode()).hexdigest(), time.time() + 60))
+        db.execute("INSERT INTO session VALUES (?, ?, ?)", ("expired", "expired-digest", time.time() - 60))
     with TestClient(create_app(state_dir=tmp_path, release_dir=published_catalogue(tmp_path), user="owner",
-                               password="test-pass", secret="test-key-with-no-real-credentials")) as client:
+                               password="test-pass", secret="test-key-with-no-real-credentials",
+                               secure_cookies=False)) as client:
         headers = {"Authorization": f"Bearer {token}"}
         assert client.get("/api/tv/v1/packs?section=courses", headers=headers).status_code == 200
         assert client.get("/api/tv/v1/profile/history", headers=headers).status_code == 409
+        assert client.post("/api/tv/v1/pairings").status_code == 200
+        client.post("/login", data={"email": "owner", "password": "test-pass"})
+        history = client.get("/tv/pair").text
+        assert history.count("Подключил: неизвестно") == 2
+        assert "Срок подключения истёк" in history
+        assert history.count("Отключить ТВ") == 1

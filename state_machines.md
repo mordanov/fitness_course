@@ -21,6 +21,7 @@
 - **States:** Pending, approved, redeemed, expired; TV session active, expired, revoked.
 - **Initial:** Pending when the TV requests a pairing.
 - **Transitions:** A signed-in browser approves a valid code. Only the initiating device can redeem approval once and create an active session. The primary web account can revoke any TV session; a TV can revoke its own session on logout. Old sessions can still browse and play but must re-pair for personal lists.
+- **History:** Redeeming creates a connection record. Explicit revocation records its time and actor in the same transaction that invalidates the session. Expiry leaves the record intact and is reported separately from explicit revocation.
 - **Source:** `server/pairing.py`.
 
 ## Web login and personal lists

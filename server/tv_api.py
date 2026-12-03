@@ -78,8 +78,8 @@ def tv_router(catalogue: Catalogue, pairings: SQLitePairings, signer: MediaSigne
 
     @router.post("/logout", status_code=204)
     def logout(request: Request):
-        session_id, _ = require_tv(request)
-        pairings.revoke(session_id)
+        session_id, account = require_tv(request)
+        pairings.revoke(session_id, account, source="tv")
         return Response(status_code=204, headers=NO_STORE)
 
     def client(request: Request) -> str:

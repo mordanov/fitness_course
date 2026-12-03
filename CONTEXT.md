@@ -46,6 +46,10 @@ A login for the private catalogue that can approve TV pairing. The primary web a
 A TV's revocable authorization, separate from the browser login. New sessions retain the approving web account for access to its personal lists.
 <!-- source: server/contracts.py, docs/superpowers/specs/2026-12-03-fitstars-web-android-tv-design.md -->
 
+**TV connection history**:
+The primary web account's record of TV sessions, their connection times and approving accounts, and any explicit disconnection. Session expiry is not a disconnection by a user.
+<!-- source: server/pairing.py, server/main.py -->
+
 **Catalogue category**:
 A saved label used to filter one section. For recipes this is the dish type.
 <!-- source: fitstars/render.py -->

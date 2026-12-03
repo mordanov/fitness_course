@@ -10,14 +10,14 @@ from html import escape
 from pathlib import Path
 
 import jwt
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .contracts import MediaSigner
 from .media import HetznerSigner
-from .pairing import PairingExpired, PairingThrottled, SQLitePairings
+from .pairing import PairingExpired, PairingThrottled, SQLitePairings, TvConnection
 from .profile import NO_STORE, Profiles, profile_router
 from .tv_api import SnapshotCatalogue, media_link, tv_router
 
@@ -160,11 +160,50 @@ def _csrf(secret: str, token: str) -> str:
 
 def _pair_page(body: str) -> HTMLResponse:
     return HTMLResponse(
-        '<!doctype html><html lang="ru"><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>FitStars TV</title><main><a href="/">← Каталог</a>'
-        f'<h1>Подключение FitStars TV</h1>{body}</main></html>',
+        """<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FitStars TV</title><link rel="stylesheet" href="/assets/style.css">
+<style>
+  .tv-form { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+  .tv-form input, .tv-page button { font: inherit; padding: .5rem .75rem; border-radius: var(--radius);
+    border: 1px solid var(--border-strong); }
+  .tv-form input { width: 10ch; color: var(--text); background: var(--surface); }
+  .tv-page button { cursor: pointer; color: var(--primary); background: var(--surface); }
+  .tv-page button:hover { background: var(--primary-tint); }
+  .tv-history { list-style: none; padding: 0; }
+  .tv-history p { margin: .35rem 0; overflow-wrap: anywhere; }
+  .tv-history form { margin-top: .75rem; }
+</style></head><body><div class="page tv-page"><header><nav class="sections-nav" aria-label="Навигация">
+<a href="/">← Каталог</a></nav><h1>Подключение FitStars TV</h1></header>"""
+        f'<main>{body}</main></div></body></html>',
         headers=NO_STORE | {"Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"},
+    )
+
+
+def _time(timestamp: float) -> str:
+    value = datetime.fromtimestamp(timestamp, timezone.utc)
+    return f'<time datetime="{value.isoformat()}">{value:%d.%m.%Y %H:%M:%S} UTC</time>'
+
+
+def _connection_row(connection: TvConnection, csrf: str) -> str:
+    if connection.active:
+        status = (
+            '<p>Статус: подключён</p>'
+            f'<form method="post" action="/tv/sessions/{escape(connection.id)}/revoke">'
+            f'<input type="hidden" name="csrf" value="{csrf}"><button>Отключить ТВ</button></form>'
+        )
+    elif connection.disconnected is not None:
+        actor = escape(connection.disconnected_by or "неизвестно")
+        source = " (на ТВ)" if connection.source == "tv" else ""
+        status = f'<p>Отключение: {_time(connection.disconnected)}</p><p>Отключил: {actor}{source}</p>'
+    elif connection.expires <= datetime.now(timezone.utc).timestamp():
+        status = f'<p>Срок подключения истёк: {_time(connection.expires)}</p>'
+    else:
+        status = '<p>Отключение не записано</p>'
+    return (
+        f'<li class="block"><h3>ТВ · {escape(connection.id[-8:])}</h3>'
+        f'<p>Подключение: {_time(connection.connected)}</p>'
+        f'<p>Подключил: {escape(connection.connected_by or "неизвестно")}</p>{status}</li>'
     )
 
 
@@ -226,20 +265,28 @@ def create_app(
         return response
 
     @app.get(_PAIR_URL, response_class=HTMLResponse)
-    def pair_page(request: Request):
+    def pair_page(request: Request, page: int = Query(1, ge=1, le=1_000_000)):
         csrf = _csrf(secret, request.cookies[_COOKIE])
-        sessions = "".join(
-            f'<li><form method="post" action="/tv/sessions/{escape(session_id)}/revoke">'
-            f'<input type="hidden" name="csrf" value="{csrf}"><button>Отключить ТВ</button></form></li>'
-            for session_id in (pairings.sessions() if request.state.account == user else ())
-        )
+        history = ""
+        if request.state.account == user:
+            size = 100
+            connections = pairings.history((page - 1) * size, size + 1)
+            rows = "".join(_connection_row(connection, csrf) for connection in connections[:size])
+            previous = f'<a href="?page={page - 1}">Назад</a>' if page > 1 else ""
+            following = f'<a href="?page={page + 1}">Далее</a>' if len(connections) > size else ""
+            nav = f'<nav class="pagination">{previous}{following}</nav>' if previous or following else ""
+            history = (
+                '<section><h2>История подключений</h2>'
+                + (f'<ul class="tv-history">{rows}</ul>' if rows else '<p>Нет записей.</p>')
+                + nav + '</section>'
+            )
         return _pair_page(
-            '<form method="post" action="/tv/pair">'
+            '<form class="tv-form" method="post" action="/tv/pair">'
             f'<input type="hidden" name="csrf" value="{csrf}">'
             '<label for="pair-code">Код с экрана ТВ</label> '
             '<input name="code" id="pair-code" inputmode="numeric" pattern="[0-9]{8}" required> '
             '<button>Подтвердить подключение</button></form>'
-            f'<ul>{sessions}</ul>{_REMEMBER_CODE}'
+            f'{history}{_REMEMBER_CODE}'
         )
 
     def check_csrf(request: Request, csrf: str) -> None:
@@ -262,7 +309,7 @@ def create_app(
             raise HTTPException(410, headers=NO_STORE) from None
         except PairingThrottled:
             raise HTTPException(429, headers=NO_STORE | {"Retry-After": "600"}) from None
-        return _pair_page("<p>Готово. Вернитесь к телевизору.</p>"
+        return _pair_page("<p>Готово. Вернитесь к телевизору.</p><p><a href=\"/tv/pair\">К подключению ТВ</a></p>"
                           "<script>sessionStorage.removeItem('tv-pairing');</script>")
 
     @app.post("/tv/sessions/{session_id}/revoke")
@@ -270,7 +317,7 @@ def create_app(
         if request.state.account != user:
             raise HTTPException(403, headers=NO_STORE)
         check_csrf(request, csrf)
-        if not pairings.revoke(session_id):
+        if not pairings.revoke(session_id, request.state.account, source="web"):
             raise HTTPException(404, headers=NO_STORE)
         return RedirectResponse(_PAIR_URL, status_code=303, headers=NO_STORE)
 

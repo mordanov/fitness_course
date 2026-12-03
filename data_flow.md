@@ -17,6 +17,13 @@
 - **Transformations:** The browser authenticates as the primary or an additional web account. Its account name is retained through pairing and redemption; only the digests of the TV token and pairing secret are stored.
 - **Evidence:** `server/main.py`, `server/pairing.py`, `server/tv_api.py`, `android-tv/app/src/main/java/ru/fitstars/tv/MainActivity.kt`.
 
+## TV connection history
+
+- **Source:** TV session redemption, web disconnection by the primary account, or logout by the TV.
+- **Sink:** Connection records in `tv.sqlite3`; the primary account reads a paged journal at `/tv/pair`.
+- **Transformations:** Persist connection and explicit disconnection timestamps and the associated web accounts, without storing credentials in the journal. Recover existing session timestamps from their fixed lifetime and leave missing account names unknown.
+- **Evidence:** `server/pairing.py`, `server/main.py`, `server/tv_api.py`.
+
 ## TV catalogue and playback
 
 - **Source:** A versioned TV snapshot exported by the local publisher, TV session, and an opaque media ID.
