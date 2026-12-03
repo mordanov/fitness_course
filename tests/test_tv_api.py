@@ -6,6 +6,16 @@ from fastapi.testclient import TestClient
 from server.main import create_app
 
 
+def test_login_cookie_is_secure_even_behind_a_tls_terminating_proxy(tmp_path):
+    client = TestClient(create_app(
+        secret="test-key-with-no-real-credentials", user="test", password="test",
+        state_dir=tmp_path / "state", release_dir=tmp_path / "release",
+    ), base_url="http://internal-backend", follow_redirects=False)
+    response = client.post("/login", data={"email": "test", "password": "test"})
+    assert response.status_code == 303
+    assert "; Secure" in response.headers["set-cookie"]
+
+
 def test_browser_approval_and_device_session_protect_catalogue(tmp_path):
     origin = "https://fitstars.example"
     app = create_app(

@@ -160,6 +160,7 @@ def create_app(
     fixture_path: Path | None = None,
     media_keys: dict[str, str] | None = None,
     signer: MediaSigner | None = None,
+    secure_cookies: bool = True,
 ) -> FastAPI:
     secret = secret if secret is not None else os.environ["JWT_SECRET"]
     user = user if user is not None else os.environ["GC_EMAIL"]
@@ -182,7 +183,7 @@ def create_app(
         return _login_page(pair=next == "pair")
 
     @app.post("/login")
-    def login(request: Request, email: str = Form(...), password_input: str = Form(alias="password"),
+    def login(email: str = Form(...), password_input: str = Form(alias="password"),
               next: str = Form("")):
         if not (secrets.compare_digest(email.encode(), user.encode()) and
                 secrets.compare_digest(password_input.encode(), password.encode())):
@@ -192,7 +193,7 @@ def create_app(
             secret, algorithm="HS256",
         )
         response = RedirectResponse(_PAIR_URL if next == "pair" else "/", status_code=303, headers=NO_STORE)
-        response.set_cookie(_COOKIE, token, httponly=True, secure=request.url.scheme == "https",
+        response.set_cookie(_COOKIE, token, httponly=True, secure=secure_cookies,
                             samesite="lax", max_age=_DAYS * 86400)
         return response
 
