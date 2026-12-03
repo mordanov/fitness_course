@@ -95,6 +95,26 @@ header h1 {
 .breadcrumb a { color: var(--text-muted); }
 .breadcrumb a:hover { color: var(--primary); text-decoration: none; }
 
+.sections-nav {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .35rem;
+  margin-bottom: 1rem;
+}
+
+.sections-nav a {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: .3rem;
+  font-weight: 650;
+  text-align: center;
+}
+
+.sections-nav a:hover { background: var(--primary-tint); }
+
 .lesson-description {
   color: var(--text-muted);
   margin: .375rem 0 0;
@@ -473,8 +493,14 @@ a.card-link:visited { color: var(--text); }
   .page { padding: 1.25rem 1rem 4rem; }
   header h1 { font-size: 1.4rem; }
   .training-list { grid-template-columns: 1fr; }
-  .cards { grid-template-columns: repeat(2, 1fr); gap: .6rem; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .cards, .trainings, .lesson-content { overflow-wrap: anywhere; }
+  .cards .card, .trainings li > a, .lesson-content { min-width: 0; }
   .t-image { flex-basis: 110px; }
   .nav-lessons { flex-direction: column; }
   .nav-lessons a { max-width: 100%; }
+}
+
+@media (max-width: 360px) {
+  .sections-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

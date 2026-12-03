@@ -13,8 +13,8 @@ android {
         applicationId = "ru.miveralta.fitnesstv"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.environmentVariable("FITSTARS_TV_VERSION_CODE").orNull?.toInt() ?: 1
+        versionName = versionCode.toString()
         buildConfigField("String", "ORIGIN", "\"https://fitness.miveralta.ru\"")
     }
 
@@ -30,6 +30,17 @@ android {
             if (debugOrigin != null) {
                 require(Regex("http://10\\.0\\.2\\.2:\\d{1,5}").matches(debugOrigin))
                 buildConfigField("String", "ORIGIN", "\"$debugOrigin\"")
+            }
+
+            val signingPath = providers.environmentVariable("FITSTARS_TV_KEYSTORE").orNull
+            if (signingPath != null) {
+                signingConfigs.create("production") {
+                    storeFile = file(signingPath)
+                    storePassword = providers.environmentVariable("FITSTARS_TV_STORE_PASSWORD").get()
+                    keyAlias = providers.environmentVariable("FITSTARS_TV_KEY_ALIAS").get()
+                    keyPassword = providers.environmentVariable("FITSTARS_TV_KEY_PASSWORD").get()
+                }
+                buildTypes.getByName("release").signingConfig = signingConfigs.getByName("production")
             }
         }
     }
@@ -59,6 +70,7 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("com.google.zxing:core:3.5.3")
+    implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

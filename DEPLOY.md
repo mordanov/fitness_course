@@ -1,5 +1,10 @@
 # Deploy to VPS (web-folders)
 
+Production origin: `https://fitness.miveralta.ru`. Follow `web-folders/documentation/onboarding.md`
+for `sites.yaml`, the three nginx templates, Compose integration, CI placeholders, and TLS.
+Use one FastAPI service without a separate frontend, PostgreSQL, or Redis. Preserve `/api/`
+paths as-is.
+
 ## 1. Build & push Docker image
 
 ```bash
@@ -8,12 +13,16 @@ docker build -t ghcr.io/mordanov/fitstars-course:latest .
 docker push ghcr.io/mordanov/fitstars-course:latest
 ```
 
-## 2. Upload offline/ to VPS
+## 2. Publish and upload one release
 
-Only HTML/CSS lives locally; all media is already on S3.
+Generate the release from the existing manifest, without contacting FitStars or Hetzner.
+Upload the resolved release contents into a new directory on the VPS. Do not copy the raw
+manifest, failures, credentials, or the running SQLite database. Point the service at the
+new release and recreate it; keep the prior authenticated release for rollback.
 
 ```bash
-rsync -avz --delete offline/ user@vps:/srv/fitstars-course/offline/
+.venv/bin/python -m fitstars.publish
+rsync -avz offline/release/ user@vps:/srv/fitstars-course/releases/<release-id>/
 ```
 
 ## 3. Add to web-folders/docker-compose.yaml
@@ -26,8 +35,16 @@ rsync -avz --delete offline/ user@vps:/srv/fitstars-course/offline/
       GC_EMAIL: ${FITSTARS_GC_EMAIL:?FITSTARS_GC_EMAIL is required}
       GC_PASSWORD: ${FITSTARS_GC_PASSWORD:?FITSTARS_GC_PASSWORD is required}
       JWT_SECRET: ${FITSTARS_JWT_SECRET:?FITSTARS_JWT_SECRET is required}
+      FITSTARS_RELEASE_DIR: /app/release
+      FITSTARS_STATE_DIR: /app/state
+      FITSTARS_UPDATES_DIR: /app/updates
+      S3_MEDIA_BASE_URL: ${FITSTARS_S3_MEDIA_BASE_URL:?FITSTARS_S3_MEDIA_BASE_URL is required}
+      S3_ACCESS_KEY: ${FITSTARS_S3_READ_ACCESS_KEY:?FITSTARS_S3_READ_ACCESS_KEY is required}
+      S3_SECRET_KEY: ${FITSTARS_S3_READ_SECRET_KEY:?FITSTARS_S3_READ_SECRET_KEY is required}
     volumes:
-      - /srv/fitstars-course/offline:/app/offline:ro
+      - /srv/fitstars-course/releases/${FITSTARS_RELEASE_ID:?FITSTARS_RELEASE_ID is required}:/app/release:ro
+      - /srv/fitstars-course/state:/app/state
+      - /srv/fitstars-course/updates:/app/updates:ro
     expose:
       - "8000"
 ```
@@ -92,8 +109,8 @@ server {
 ## 6. Add env vars to web-folders/.env
 
 ```env
-FITSTARS_PRIMARY_DOMAIN=fitstars.yourdomain.com
-FITSTARS_SERVER_NAMES=fitstars.yourdomain.com
+FITSTARS_PRIMARY_DOMAIN=fitness.miveralta.ru
+FITSTARS_SERVER_NAMES=fitness.miveralta.ru
 FITSTARS_GC_EMAIL=your@email.com
 FITSTARS_GC_PASSWORD=your_password
 FITSTARS_JWT_SECRET=$(openssl rand -hex 32)
@@ -110,3 +127,31 @@ Also add to .env.example (without values).
 
 docker compose up -d fitstars-course
 ```
+
+Verify the HTTPS health endpoint, authenticated web catalogue, TV pairing, signed playback and a
+Range request (`206`) against a private test MP4. Do not switch the production bucket's permissions
+until the authenticated path works and the Android TV 9 acceptance check is complete. Validate
+that unsigned requests are denied after cutover, and do not republish media to roll back the app.
+
+Pause the downloader before auditing. With the migration operator's credentials, run
+`.venv/bin/python -m fitstars.privacy_migration --bucket <bucket-name>` for a read-only audit.
+Only after the release gate passes, repeat with `--apply` and rerun the audit to verify zero
+public ACLs. The command stops on a public bucket policy, unsupported policy status or object
+versioning; resolve those separately before changing ACLs. Rerunning skips ACLs already
+changed. New uploads no longer grant public access.
+
+## 8. Publish Android TV updates
+
+The production APK package is `ru.miveralta.fitnesstv`. Keep the signing key backed up outside Git
+and reuse it on every release. Inject `FITSTARS_TV_KEYSTORE` (absolute path),
+`FITSTARS_TV_STORE_PASSWORD`, `FITSTARS_TV_KEY_ALIAS`, and `FITSTARS_TV_KEY_PASSWORD` into the
+build environment without printing them. Set `FITSTARS_TV_VERSION_CODE` to a strictly increasing
+integer. From `android-tv/` run `./gradlew :app:assembleRelease`, and verify the resulting APK with
+the SDK's `apksigner verify --print-certs`.
+
+Publish the verified APK as `fitstars-tv-<version_code>.apk` in the mounted updates directory,
+without overwriting an existing version. Atomically replace `latest.json` in that directory only
+after the APK has been uploaded. The feed contains `version_code`, `apk_path` (for example
+`/updates/tv/fitstars-tv-2.apk`), and the lowercase SHA-256 digest in `sha256`. Both routes are
+public over HTTPS and serve app binaries only, not catalogue or media. Test install and update
+on the supported TV runtimes before making the feed live.

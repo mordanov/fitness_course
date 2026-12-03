@@ -41,3 +41,7 @@ The one-time process that lets a signed-in web user approve an initiating TV and
 **TV session**:
 A TV's revocable authorization, separate from the browser login.
 <!-- source: server/contracts.py, docs/superpowers/specs/2026-12-03-fitstars-web-android-tv-design.md -->
+
+**TV release**:
+A newer, signed APK for the same installed TV application, advertised by the update feed.
+<!-- source: server/contracts.py, android-tv/app/src/main/java/ru/fitstars/tv/Updates.kt -->

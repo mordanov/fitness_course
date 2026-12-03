@@ -29,3 +29,10 @@
 - **Initial:** The browser opens the authenticated media URL.
 - **Transitions:** A failed load automatically requests a fresh URL once. After metadata loads, the player restores the position and resumes if appropriate. Further failure exposes an explicit retry.
 - **Source:** `templates/player.js`.
+
+## TV update
+
+- **States:** No candidate, downloading, verified, deferred, awaiting Android confirmation.
+- **Initial:** No candidate.
+- **Transitions:** Outside playback, a newer release starts a download. Failed verification discards it. A verified APK may be deferred or handed off to the Android installer; cancellation leaves the running version intact.
+- **Source:** `android-tv/app/src/main/java/ru/fitstars/tv/Updates.kt`, `android-tv/app/src/main/java/ru/fitstars/tv/MainActivity.kt`.

@@ -24,7 +24,9 @@ class HetznerSigner:
     def sign(self, key: str) -> MediaLink:
         return MediaLink(
             url=self.client.generate_presigned_url(
-                "get_object", Params={"Bucket": self.bucket, "Key": key}, ExpiresIn=self.lifetime,
+                "get_object", Params={
+                    "Bucket": self.bucket, "Key": key, "ResponseCacheControl": "private, no-store",
+                }, ExpiresIn=self.lifetime,
             ),
             expires_at=datetime.now(timezone.utc) + timedelta(seconds=self.lifetime),
         )

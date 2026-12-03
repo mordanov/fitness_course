@@ -31,3 +31,17 @@
 - **Sink:** A single release containing `site/`, `tv.json`, and `media.json`; only `site/` is mounted as static files.
 - **Transformations:** The publisher maps object keys to opaque media IDs and atomically switches the release symlink. FastAPI pins one release on startup. Web pages request `/media/{media_id}`; authenticated requests receive short-lived redirects to storage.
 - **Evidence:** `fitstars/publish.py`, `server/main.py`, `templates/player.js`.
+
+## TV update
+
+- **Source:** The production HTTPS origin serves versioned APKs and `latest.json`.
+- **Sink:** The TV's private cache and then the Android package installer.
+- **Transformations:** Select a newer same-origin version, download with size bounds, verify checksum, package and signing certificate, then hand the app to Android with a read-only content URI.
+- **Evidence:** `server/main.py`, `android-tv/app/src/main/java/ru/fitstars/tv/Updates.kt`.
+
+## Storage privacy cutover
+
+- **Source:** Object and bucket ACLs in the dedicated Hetzner bucket.
+- **Sink:** The audit reports counts; explicit apply updates only ACLs with public grants.
+- **Transformations:** Reject a public policy or bucket version history, remove public group grants and preserve the other entries without rewriting object data.
+- **Evidence:** `fitstars/privacy_migration.py`.

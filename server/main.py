@@ -10,7 +10,7 @@ from pathlib import Path
 
 import jwt
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -114,7 +114,7 @@ class _AuthMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if path in self._public or path.startswith("/api/tv/v1/"):
+        if path in self._public or path.startswith("/api/tv/v1/") or path.startswith("/updates/tv/"):
             return await call_next(request)
         if _web_token(request, self.secret):
             return await call_next(request)
@@ -156,6 +156,7 @@ def create_app(
     password: str | None = None,
     state_dir: Path | None = None,
     release_dir: Path | None = None,
+    updates_dir: Path | None = None,
     fixture_path: Path | None = None,
     media_keys: dict[str, str] | None = None,
     signer: MediaSigner | None = None,
@@ -165,6 +166,7 @@ def create_app(
     password = password if password is not None else os.environ["GC_PASSWORD"]
     state_dir = state_dir or Path(os.getenv("FITSTARS_STATE_DIR", "offline/state"))
     release_dir = (release_dir or Path(os.getenv("FITSTARS_RELEASE_DIR", "offline/release"))).resolve()
+    updates_dir = (updates_dir or Path(os.getenv("FITSTARS_UPDATES_DIR", "offline/updates"))).resolve()
     snapshot = fixture_path or release_dir / "tv.json"
     catalogue = SnapshotCatalogue.load(snapshot, release_dir / "media.json", media_keys)
     if signer is None and (base := os.getenv("S3_MEDIA_BASE_URL")):
@@ -242,6 +244,20 @@ def create_app(
     @app.get("/health")
     def health():
         return {"ok": True}
+
+    @app.get("/updates/tv/{filename:path}", include_in_schema=False)
+    def tv_update(filename: str):
+        if filename == "latest.json":
+            content_type, headers = "application/json", NO_STORE
+        elif re.fullmatch(r"fitstars-tv-[1-9][0-9]{0,9}\.apk", filename):
+            content_type = "application/vnd.android.package-archive"
+            headers = {"Cache-Control": "public, max-age=31536000, immutable"}
+        else:
+            raise HTTPException(404)
+        path = updates_dir / filename
+        if path.is_symlink() or not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, media_type=content_type, headers=headers)
 
     web_root = release_dir / "site"
     if (web_root / "index.html").is_file():

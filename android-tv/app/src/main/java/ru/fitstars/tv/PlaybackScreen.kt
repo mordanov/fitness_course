@@ -35,9 +35,17 @@ internal fun PlaybackScreen(
     val player = remember { ExoPlayer.Builder(context).build() }
     var error by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
+    var renewed by remember { mutableStateOf(false) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
-            override fun onPlayerError(failure: PlaybackException) { error = true }
+            override fun onPlayerError(failure: PlaybackException) {
+                if (!renewed && failure.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
+                    renewed = true
+                    attempt++
+                } else {
+                    error = true
+                }
+            }
         }
         player.addListener(listener)
         onDispose { player.release() }
