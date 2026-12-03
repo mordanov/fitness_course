@@ -152,10 +152,12 @@ that unsigned requests are denied after cutover, and do not republish media to r
 On Hetzner, prefer the bucket-level public access block when it is supported. First confirm
 that the only bucket policy grant is `s3:GetObject` to the dedicated signer for `img/*` and
 `video/*`, and that a private test asset is inaccessible unsigned but playable with a signature.
-Set `IgnorePublicAcls` and `BlockPublicAcls` to `true`. These controls suppress existing public
-ACL grants and reject new public ACLs without rewriting any stored objects. Do not enable
-`RestrictPublicBuckets` or `BlockPublicPolicy` without checking the provider's classification
-of the explicit cross-project signer grant. Read back the controls and test previously public
+Set `IgnorePublicAcls` to `true` to suppress public ACL grants without rewriting any stored objects.
+On the current Hetzner bucket, `BlockPublicAcls` also rejects ordinary private uploads, so leave
+it disabled and verify the downloader's default-private upload path. Public ACL entries are
+ineffective even if present on an object. Do not enable `RestrictPublicBuckets` or
+`BlockPublicPolicy` without checking the provider's classification of the explicit
+cross-project signer grant. Read back the controls and test previously public
 and newly private images and videos: unsigned requests must yield `403`, signed range requests
 must yield `206` with `Cache-Control: private, no-store`.
 

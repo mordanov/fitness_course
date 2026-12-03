@@ -42,6 +42,6 @@
 ## Storage privacy cutover
 
 - **Source:** Object and bucket ACLs and the explicit read-only signer policy in the dedicated Hetzner bucket.
-- **Sink:** Bucket-level controls reject new public ACLs and suppress effective access from existing ones. Existing object data and ACL metadata need not change.
+- **Sink:** `IgnorePublicAcls` suppresses effective access from all public ACLs, including on new objects. Existing object data and ACL metadata need not change.
 - **Transformations:** Verify the scoped signer on a private object, apply the bucket controls, then verify unsigned denial and signed range reads. The optional ACL rewrite retains its independent public-policy and versioning guards.
 - **Evidence:** `DEPLOY.md`, `fitstars/privacy_migration.py`.
