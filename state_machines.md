@@ -36,3 +36,10 @@
 - **Initial:** No candidate.
 - **Transitions:** Outside playback, a newer release starts a download. Failed verification discards it. A verified APK may be deferred or handed off to the Android installer; cancellation leaves the running version intact. The feed requires HTTPS except in debug builds configured for HTTP `127.0.0.1` with an explicit port.
 - **Source:** `android-tv/app/src/main/java/ru/fitstars/tv/Updates.kt`, `android-tv/app/src/main/java/ru/fitstars/tv/MainActivity.kt`.
+
+## Storage privacy cutover
+
+- **States:** Legacy public ACLs effective; public ACLs blocked at bucket level.
+- **Transition:** After authenticated playback is verified, enable the bucket block and confirm direct unsigned requests are denied while signed reads continue to work.
+- **Rollback:** Reverting the application does not remove the bucket block.
+- **Source:** `DEPLOY.md`.

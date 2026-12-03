@@ -137,24 +137,34 @@ Also add to .env.example (without values).
 ## 7. Issue certificate & start
 
 ```bash
-# In web-folders/ on VPS:
-./issue-certificates.sh fitstars-course   # if that script exists
-# or via certbot manually for the domain
-
+# In web-folders/ on VPS, after provisioning the hostname certificate:
 docker compose up -d fitstars-course
 ```
 
+For a single-site rollout, issue the hostname certificate with Certbot's existing HTTP-01
+webroot. `web-folders/issue-certificates.sh` iterates all configured sites, not just FitStars.
+
 Verify the HTTPS health endpoint, authenticated web catalogue, TV pairing, signed playback and a
 Range request (`206`) against a private test MP4. Do not switch the production bucket's permissions
-until the authenticated path works and the Android TV 9 acceptance check is complete. Validate
+until the authenticated path works and the agreed Android TV acceptance gate is satisfied. Validate
 that unsigned requests are denied after cutover, and do not republish media to roll back the app.
 
-Pause the downloader before auditing. With the migration operator's credentials, run
-`.venv/bin/python -m fitstars.privacy_migration --bucket <bucket-name>` for a read-only audit.
-Only after the release gate passes, repeat with `--apply` and rerun the audit to verify zero
-public ACLs. The command stops on a public bucket policy, unsupported policy status or object
-versioning; resolve those separately before changing ACLs. Rerunning skips ACLs already
-changed. New uploads no longer grant public access.
+On Hetzner, prefer the bucket-level public access block when it is supported. First confirm
+that the only bucket policy grant is `s3:GetObject` to the dedicated signer for `img/*` and
+`video/*`, and that a private test asset is inaccessible unsigned but playable with a signature.
+Set `IgnorePublicAcls` and `BlockPublicAcls` to `true`. These controls suppress existing public
+ACL grants and reject new public ACLs without rewriting any stored objects. Do not enable
+`RestrictPublicBuckets` or `BlockPublicPolicy` without checking the provider's classification
+of the explicit cross-project signer grant. Read back the controls and test previously public
+and newly private images and videos: unsigned requests must yield `403`, signed range requests
+must yield `206` with `Cache-Control: private, no-store`.
+
+The legacy ACL metadata can remain on individual objects while the bucket block is active.
+Do not remove the block during application rollback. For an explicit ACL rewrite, pause the
+downloader and run `.venv/bin/python -m fitstars.privacy_migration --bucket <bucket-name>` first.
+The command stops on a public bucket policy status, an unsupported policy status, or object
+versioning; do not bypass that guard. Hetzner can label even the exact cross-project signer
+policy public, so the legacy rewrite is not part of this bucket-block procedure.
 
 ## 8. Publish Android TV updates
 
