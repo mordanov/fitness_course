@@ -12,7 +12,10 @@ from fitstars.manifest import Manifest
 from fitstars.models import Item
 
 _TMPL = Path(__file__).parent.parent / "templates"
-_STATIC = ("style.css", "player.js", "favicon.svg", "favicon-32.png", "apple-touch-icon.png")
+_STATIC = (
+    "style.css", "player.js", "favicon.svg", "favicon-16.png", "favicon-32.png",
+    "apple-touch-icon.png", "icon-192.png", "icon-512.png", "site.webmanifest",
+)
 TITLES = {"programs": "Программы", "courses": "Курсы", "recipes": "Рецепты", "blog": "Блог"}
 _TEMPLATE = {"blog": "article.html", "recipes": "recipe.html", "courses": "pack.html", "programs": "pack.html"}
 

@@ -4,6 +4,9 @@ Production origin: `https://fitness.miveralta.ru`. Follow `web-folders/documenta
 for `sites.yaml`, the three nginx templates, Compose integration, CI placeholders, and TLS.
 Use one FastAPI service without a separate frontend, PostgreSQL, or Redis. Preserve `/api/`
 paths as-is.
+The manual `Publish FitStars` workflow publishes the image from `main`. Enable its `deploy`
+input only after provisioning the host and passing acceptance. Its `production` environment
+also needs `VPS_KNOWN_HOSTS`, populated from a known, verified VPS host key.
 
 ## 1. Build & push Docker image
 
