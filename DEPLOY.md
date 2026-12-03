@@ -16,6 +16,19 @@ docker build -t ghcr.io/mordanov/fitstars-course:latest .
 docker push ghcr.io/mordanov/fitstars-course:latest
 ```
 
+For a direct deployment without GHCR, build from committed server files on the trusted VPS
+and select the resulting versioned local image in `web-folders/.env`:
+
+```bash
+revision=$(git rev-parse --short HEAD)
+git archive HEAD Dockerfile .dockerignore server |
+  ssh -o StrictHostKeyChecking=yes user@vps "docker build -t fitstars-course:$revision -"
+```
+
+Set `FITSTARS_IMAGE_REPOSITORY=fitstars-course` and `FITSTARS_IMAGE_TAG` to that revision.
+If the deploy user cannot write under `/srv`, set `FITSTARS_DATA_ROOT` to a private absolute
+directory the user owns, then use that directory for all three mounts and the upload below.
+
 ## 2. Publish and upload one release
 
 Generate the release from the existing manifest, without contacting FitStars or Hetzner.
@@ -32,7 +45,7 @@ rsync -avz offline/release/ user@vps:/srv/fitstars-course/releases/<release-id>/
 
 ```yaml
   fitstars-course:
-    image: ghcr.io/mordanov/fitstars-course:latest
+    image: ${FITSTARS_IMAGE_REPOSITORY:-ghcr.io/mordanov/fitstars-course}:${FITSTARS_IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       GC_EMAIL: ${FITSTARS_GC_EMAIL:?FITSTARS_GC_EMAIL is required}
@@ -45,9 +58,9 @@ rsync -avz offline/release/ user@vps:/srv/fitstars-course/releases/<release-id>/
       S3_ACCESS_KEY: ${FITSTARS_S3_READ_ACCESS_KEY:?FITSTARS_S3_READ_ACCESS_KEY is required}
       S3_SECRET_KEY: ${FITSTARS_S3_READ_SECRET_KEY:?FITSTARS_S3_READ_SECRET_KEY is required}
     volumes:
-      - /srv/fitstars-course/releases/${FITSTARS_RELEASE_ID:?FITSTARS_RELEASE_ID is required}:/app/release:ro
-      - /srv/fitstars-course/state:/app/state
-      - /srv/fitstars-course/updates:/app/updates:ro
+      - ${FITSTARS_DATA_ROOT:-/srv/fitstars-course}/releases/${FITSTARS_RELEASE_ID:?FITSTARS_RELEASE_ID is required}:/app/release:ro
+      - ${FITSTARS_DATA_ROOT:-/srv/fitstars-course}/state:/app/state
+      - ${FITSTARS_DATA_ROOT:-/srv/fitstars-course}/updates:/app/updates:ro
     expose:
       - "8000"
 ```
