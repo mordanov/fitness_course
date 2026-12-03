@@ -10,6 +10,7 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
+from itertools import count
 from pathlib import Path
 
 import httpx
@@ -31,6 +32,7 @@ def main() -> None:
     parser.add_argument("--serial", required=True, help="TV device or emulator from adb devices")
     parser.add_argument("--api", type=int, required=True, help="Required Android API level")
     parser.add_argument("--apk", type=Path, required=True, help="APK built for the local debug origin")
+    parser.add_argument("--expire-media-links", action="store_true", help="Check automatic renewal and manual retry")
     parser.add_argument("--update-apk", type=Path, help="Newer APK built with the same debug key")
     parser.add_argument("--update-version", type=int, help="Version code of --update-apk")
     parser.add_argument("--wait-for-update", action="store_true", help="Wait for manual confirmation and verify pairing")
@@ -80,20 +82,23 @@ def main() -> None:
         web_secret = secrets.token_urlsafe(32)
         web_user = "tv@example.test"
         requested = threading.Event()
+        links = count(1)
 
         class FixtureSigner:
             def sign(self, key: str) -> MediaLink:
                 if key != "test.mp4":
                     raise ValueError("Unexpected fixture asset")
-                return MediaLink(url=f"{ORIGIN}/fixture-video/{asset_secret}",
+                return MediaLink(url=f"{ORIGIN}/fixture-video/{asset_secret}/{next(links)}",
                                  expires_at=datetime.now(timezone.utc) + timedelta(minutes=5))
 
         root_app = FastAPI()
 
-        @root_app.get("/fixture-video/{signature}")
-        def fixture_video(signature: str):
+        @root_app.get("/fixture-video/{signature}/{generation}")
+        def fixture_video(signature: str, generation: int):
             if not secrets.compare_digest(signature, asset_secret):
                 raise HTTPException(404)
+            if args.expire_media_links and generation <= 2:
+                raise HTTPException(403)
             requested.set()
             return FileResponse(video, media_type="video/mp4")
 
@@ -146,8 +151,13 @@ def main() -> None:
             key("KEYCODE_DPAD_CENTER")
             wait_for(lambda: visible("Воспроизвести"), "Training did not open")
             key("KEYCODE_DPAD_CENTER")
+            if args.expire_media_links:
+                wait_for(lambda: visible("Повторить"), "Video failures did not show the retry button")
+                key("KEYCODE_DPAD_CENTER")
             if not requested.wait(20):
                 raise RuntimeError("TV did not request the authorized video")
+            if args.expire_media_links:
+                print(f"Android TV API {actual}: auto-renewal then manual retry recovered the video request")
             for _ in range(3):
                 key("KEYCODE_BACK")
 

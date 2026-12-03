@@ -173,6 +173,8 @@ or Hetzner. Run with `--api 28` for Android TV 9 or `--api 31` for Android TV 12
 ```
 
 The script checks phone-side approval, the authorized video request, and remote Back focus.
+Append `--expire-media-links` to force the initial URL and its automatic replacement to
+return 403. The fixture accepts the next URL only after pressing **Retry** on the TV.
 To exercise the updater, save the base APK, build and save a second debug APK with
 `FITSTARS_TV_VERSION_CODE=2` and the same debug origin and signing key, then append
 `--update-apk /path/to/second.apk --update-version 2` to the command. The script ends at the
