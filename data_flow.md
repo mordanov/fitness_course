@@ -14,7 +14,7 @@
 
 - **Source:** The TV requests a pairing and presents the short code; a signed-in browser submits the code and a CSRF token.
 - **Sink:** SQLite pairing and session records; a bearer token in the TV's encrypted preferences.
-- **Transformations:** The browser approves the code; the initiating TV redeems its separate secret once. Only token and secret digests are persisted on the server.
+- **Transformations:** The browser authenticates as the primary or an additional web account; its session supplies the pairing approval identity. The initiating TV redeems its separate secret once. Only token and secret digests are persisted on the server.
 - **Evidence:** `server/main.py`, `server/pairing.py`, `server/tv_api.py`, `android-tv/app/src/main/java/ru/fitstars/tv/MainActivity.kt`.
 
 ## TV catalogue and playback

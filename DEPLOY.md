@@ -50,6 +50,7 @@ rsync -avz offline/release/ user@vps:/srv/fitstars-course/releases/<release-id>/
     environment:
       GC_EMAIL: ${FITSTARS_GC_EMAIL:?FITSTARS_GC_EMAIL is required}
       GC_PASSWORD: ${FITSTARS_GC_PASSWORD:?FITSTARS_GC_PASSWORD is required}
+      FITSTARS_WEB_USERS_JSON: ${FITSTARS_WEB_USERS_JSON:-}
       JWT_SECRET: ${FITSTARS_JWT_SECRET:?FITSTARS_JWT_SECRET is required}
       FITSTARS_RELEASE_DIR: /app/release
       FITSTARS_STATE_DIR: /app/state
@@ -131,6 +132,12 @@ FITSTARS_GC_EMAIL=your@email.com
 FITSTARS_GC_PASSWORD=your_password
 FITSTARS_JWT_SECRET=$(openssl rand -hex 32)
 ```
+
+For additional logins, set `FITSTARS_WEB_USERS_JSON` to a JSON object mapping usernames to
+distinct passwords, for example `'{"reader":"example-only-password"}'`. Keep it in the ignored
+`.env` and recreate only `fitstars-course` after changing it. The original account remains the
+only one allowed to list and disconnect paired TVs; all accounts can read the catalogue and
+approve a new pairing.
 
 Also add to .env.example (without values).
 

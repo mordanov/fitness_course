@@ -1,6 +1,7 @@
 """FitStars web and TV entry point."""
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
@@ -70,8 +71,8 @@ _LOGIN_HTML = """\
   <h1>🏋️ FitStars</h1>
   {error}
   {continuation}
-  <label for="email">Email</label>
-  <input id="email" name="email" type="email" autocomplete="username" required>
+  <label for="email">Логин или email</label>
+  <input id="email" name="email" type="text" autocomplete="username" autocapitalize="none" required>
   <label for="password">Пароль</label>
   <input id="password" name="password" type="password" autocomplete="current-password" required>
   <button type="submit">Войти</button>
@@ -96,27 +97,40 @@ try {
 </script>"""
 
 
-def _web_token(request: Request, secret: str) -> str:
-    token = request.cookies.get(_COOKIE, "")
+def _web_passwords(owner: str, password: str) -> dict[str, bytes]:
     try:
-        jwt.decode(token, secret, algorithms=["HS256"], options={"require": ["exp"]})
-    except jwt.InvalidTokenError:
-        return ""
-    return token
+        additional = json.loads(os.getenv("FITSTARS_WEB_USERS_JSON") or "{}")
+    except ValueError:
+        raise ValueError("FITSTARS_WEB_USERS_JSON must be a JSON object of logins and passwords") from None
+    if not isinstance(additional, dict) or owner in additional or any(
+        not name or not isinstance(value, str) or not value
+        for name, value in additional.items()
+    ):
+        raise ValueError("Invalid additional web accounts in FITSTARS_WEB_USERS_JSON")
+    return {name: value.encode() for name, value in {**additional, owner: password}.items()}
 
 
 class _AuthMiddleware(BaseHTTPMiddleware):
     _public = {"/login", "/health", "/favicon.ico"}
 
-    def __init__(self, app, secret: str):
+    def __init__(self, app, secret: str, owner: str, accounts: frozenset[str]):
         super().__init__(app)
         self.secret = secret
+        self.owner = owner
+        self.accounts = accounts
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
         if path in self._public or path.startswith("/api/tv/v1/") or path.startswith("/updates/tv/"):
             return await call_next(request)
-        if _web_token(request, self.secret):
+        try:
+            claims = jwt.decode(request.cookies.get(_COOKIE, ""), self.secret,
+                                algorithms=["HS256"], options={"require": ["exp"]})
+            account = claims.get("sub", self.owner)
+        except jwt.InvalidTokenError:
+            account = None
+        if account in self.accounts:
+            request.state.account = account
             return await call_next(request)
         if path.startswith("/media/") or request.method not in {"GET", "HEAD"}:
             return Response(status_code=401, headers=NO_STORE)
@@ -165,6 +179,7 @@ def create_app(
     secret = secret if secret is not None else os.environ["JWT_SECRET"]
     user = user if user is not None else os.environ["GC_EMAIL"]
     password = password if password is not None else os.environ["GC_PASSWORD"]
+    passwords = _web_passwords(user, password)
     state_dir = state_dir or Path(os.getenv("FITSTARS_STATE_DIR", "offline/state"))
     release_dir = (release_dir or Path(os.getenv("FITSTARS_RELEASE_DIR", "offline/release"))).resolve()
     updates_dir = (updates_dir or Path(os.getenv("FITSTARS_UPDATES_DIR", "offline/updates"))).resolve()
@@ -175,7 +190,7 @@ def create_app(
     pairings = SQLitePairings(state_dir / "tv.sqlite3")
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(_AuthMiddleware, secret=secret)
+    app.add_middleware(_AuthMiddleware, secret=secret, owner=user, accounts=frozenset(passwords))
     app.include_router(tv_router(catalogue, pairings, signer))
 
     @app.get("/login", response_class=HTMLResponse)
@@ -185,11 +200,12 @@ def create_app(
     @app.post("/login")
     def login(email: str = Form(...), password_input: str = Form(alias="password"),
               next: str = Form("")):
-        if not (secrets.compare_digest(email.encode(), user.encode()) and
-                secrets.compare_digest(password_input.encode(), password.encode())):
-            return _login_page('<p class="err">Неверный email или пароль.</p>', pair=next == "pair", status_code=401)
+        expected = passwords.get(email)
+        if expected is None or not secrets.compare_digest(password_input.encode(), expected):
+            return _login_page('<p class="err">Неверный логин или пароль.</p>', pair=next == "pair", status_code=401)
         token = jwt.encode(
-            {"exp": datetime.now(timezone.utc) + timedelta(days=_DAYS), "jti": secrets.token_urlsafe(16)},
+            {"sub": email, "exp": datetime.now(timezone.utc) + timedelta(days=_DAYS),
+             "jti": secrets.token_urlsafe(16)},
             secret, algorithm="HS256",
         )
         response = RedirectResponse(_PAIR_URL if next == "pair" else "/", status_code=303, headers=NO_STORE)
@@ -203,7 +219,7 @@ def create_app(
         sessions = "".join(
             f'<li><form method="post" action="/tv/sessions/{escape(session_id)}/revoke">'
             f'<input type="hidden" name="csrf" value="{csrf}"><button>Отключить ТВ</button></form></li>'
-            for session_id in pairings.sessions()
+            for session_id in (pairings.sessions() if request.state.account == user else ())
         )
         return _pair_page(
             '<form method="post" action="/tv/pair">'
@@ -222,7 +238,7 @@ def create_app(
     def approve(request: Request, code: str = Form(...), csrf: str = Form("")):
         check_csrf(request, csrf)
         try:
-            pairings.approve(code if re.fullmatch(r"[0-9]{8}", code) else "", user)
+            pairings.approve(code if re.fullmatch(r"[0-9]{8}", code) else "", request.state.account)
         except PairingExpired:
             raise HTTPException(410, headers=NO_STORE) from None
         except PairingThrottled:
@@ -232,6 +248,8 @@ def create_app(
 
     @app.post("/tv/sessions/{session_id}/revoke")
     def revoke(request: Request, session_id: str, csrf: str = Form("")):
+        if request.state.account != user:
+            raise HTTPException(403, headers=NO_STORE)
         check_csrf(request, csrf)
         if not pairings.revoke(session_id):
             raise HTTPException(404, headers=NO_STORE)

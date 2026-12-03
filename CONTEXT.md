@@ -38,6 +38,10 @@ The versioned read-only view of TV packs and trainings, separate from the downlo
 The one-time process that lets a signed-in web user approve an initiating TV and grant it a TV session.
 <!-- source: server/contracts.py, docs/superpowers/specs/2026-12-03-fitstars-web-android-tv-design.md -->
 
+**Web account**:
+A login for the private catalogue that can approve TV pairing. The primary web account also manages existing TV sessions.
+<!-- source: server/main.py -->
+
 **TV session**:
 A TV's revocable authorization, separate from the browser login.
 <!-- source: server/contracts.py, docs/superpowers/specs/2026-12-03-fitstars-web-android-tv-design.md -->

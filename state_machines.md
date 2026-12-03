@@ -20,7 +20,7 @@
 
 - **States:** Pending, approved, redeemed, expired; TV session active, expired, revoked.
 - **Initial:** Pending when the TV requests a pairing.
-- **Transitions:** A signed-in browser approves a valid code. Only the initiating device can redeem approval once and create an active session. Expiry prevents redemption or session use; revocation ends session use.
+- **Transitions:** A signed-in browser approves a valid code. Only the initiating device can redeem approval once and create an active session. Expiry prevents redemption or session use; only the primary web account can revoke an active TV session.
 - **Source:** `server/pairing.py`.
 
 ## Web playback recovery
