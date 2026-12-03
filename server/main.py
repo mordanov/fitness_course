@@ -1,17 +1,23 @@
-"""Auth-gated static file server for the FitStars clone site."""
-import datetime
+"""FitStars web and TV entry point."""
+import hashlib
+import hmac
 import os
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
+from html import escape
 from pathlib import Path
 
 import jwt
-from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
-_SECRET = os.environ["JWT_SECRET"]
-_USER = os.environ["GC_EMAIL"]
-_PASS = os.environ["GC_PASSWORD"]
+from .contracts import MediaSigner
+from .media import HetznerSigner
+from .pairing import PairingExpired, PairingThrottled, SQLitePairings
+from .tv_api import NO_STORE, SnapshotCatalogue, media_link, tv_router
 
 _LOGIN_HTML = """\
 <!doctype html>
@@ -63,70 +69,186 @@ _LOGIN_HTML = """\
 <form method="post" action="/login">
   <h1>🏋️ FitStars</h1>
   {error}
+  {continuation}
   <label for="email">Email</label>
   <input id="email" name="email" type="email" autocomplete="username" required>
   <label for="password">Пароль</label>
   <input id="password" name="password" type="password" autocomplete="current-password" required>
   <button type="submit">Войти</button>
 </form>
+{script}
 </body>
 </html>"""
 
 _COOKIE = "fitstars_token"
 _DAYS = 30
+_PAIR_URL = "/tv/pair"
+_REMEMBER_CODE = """<script>
+try {
+  const code = location.hash.slice(1);
+  if (/^[0-9]{8}$/.test(code)) {
+    sessionStorage.setItem('tv-pairing', code);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  const input = document.getElementById('pair-code');
+  if (input) input.value = sessionStorage.getItem('tv-pairing') || '';
+} catch (_) {}
+</script>"""
+
+
+def _web_token(request: Request, secret: str) -> str:
+    token = request.cookies.get(_COOKIE, "")
+    try:
+        jwt.decode(token, secret, algorithms=["HS256"], options={"require": ["exp"]})
+    except jwt.InvalidTokenError:
+        return ""
+    return token
 
 
 class _AuthMiddleware(BaseHTTPMiddleware):
     _public = {"/login", "/health", "/favicon.ico"}
 
+    def __init__(self, app, secret: str):
+        super().__init__(app)
+        self.secret = secret
+
     async def dispatch(self, request: Request, call_next):
-        if request.url.path in self._public:
+        path = request.url.path
+        if path in self._public or path.startswith("/api/tv/v1/"):
             return await call_next(request)
-        token = request.cookies.get(_COOKIE, "")
-        try:
-            jwt.decode(token, _SECRET, algorithms=["HS256"])
+        if _web_token(request, self.secret):
             return await call_next(request)
-        except Exception:
-            return RedirectResponse("/login", status_code=302)
+        if path.startswith("/media/") or request.method not in {"GET", "HEAD"}:
+            return Response(status_code=401, headers=NO_STORE)
+        dest = "/login?next=pair" if path == _PAIR_URL else "/login"
+        return RedirectResponse(dest, status_code=302, headers=NO_STORE)
 
 
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(_AuthMiddleware)
+def _login_page(error: str = "", *, pair: bool = False, status_code: int = 200) -> HTMLResponse:
+    return HTMLResponse(
+        _LOGIN_HTML.format(
+            error=error,
+            continuation='<input type="hidden" name="next" value="pair">' if pair else "",
+            script=_REMEMBER_CODE if pair else "",
+        ),
+        status_code=status_code,
+        headers=NO_STORE,
+    )
 
 
-@app.get("/login", response_class=HTMLResponse)
-async def login_page():
-    return _LOGIN_HTML.format(error="")
+def _csrf(secret: str, token: str) -> str:
+    return hmac.digest(secret.encode(), f"tv-pair:{token}".encode(), hashlib.sha256).hex()
 
 
-@app.post("/login")
-async def login(email: str = Form(...), password: str = Form(...)):
-    if email != _USER or password != _PASS:
-        return HTMLResponse(
-            _LOGIN_HTML.format(error='<p class="err">Неверный email или пароль.</p>'),
-            status_code=401,
+def _pair_page(body: str) -> HTMLResponse:
+    return HTMLResponse(
+        '<!doctype html><html lang="ru"><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f'<title>FitStars TV</title><main><h1>Подключение FitStars TV</h1>{body}</main></html>',
+        headers=NO_STORE | {"Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"},
+    )
+
+
+def create_app(
+    *,
+    secret: str | None = None,
+    user: str | None = None,
+    password: str | None = None,
+    state_dir: Path | None = None,
+    release_dir: Path | None = None,
+    fixture_path: Path | None = None,
+    media_keys: dict[str, str] | None = None,
+    signer: MediaSigner | None = None,
+) -> FastAPI:
+    secret = secret if secret is not None else os.environ["JWT_SECRET"]
+    user = user if user is not None else os.environ["GC_EMAIL"]
+    password = password if password is not None else os.environ["GC_PASSWORD"]
+    state_dir = state_dir or Path(os.getenv("FITSTARS_STATE_DIR", "offline/state"))
+    release_dir = release_dir or Path(os.getenv("FITSTARS_RELEASE_DIR", "offline/release"))
+    snapshot = fixture_path or release_dir / "tv.json"
+    catalogue = SnapshotCatalogue.load(snapshot, release_dir / "media.json", media_keys)
+    if signer is None and (base := os.getenv("S3_MEDIA_BASE_URL")):
+        signer = HetznerSigner(base, os.environ["S3_ACCESS_KEY"], os.environ["S3_SECRET_KEY"])
+    pairings = SQLitePairings(state_dir / "tv.sqlite3")
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(_AuthMiddleware, secret=secret)
+    app.include_router(tv_router(catalogue, pairings, signer))
+
+    @app.get("/login", response_class=HTMLResponse)
+    def login_page(next: str = ""):
+        return _login_page(pair=next == "pair")
+
+    @app.post("/login")
+    def login(request: Request, email: str = Form(...), password_input: str = Form(alias="password"),
+              next: str = Form("")):
+        if not (secrets.compare_digest(email.encode(), user.encode()) and
+                secrets.compare_digest(password_input.encode(), password.encode())):
+            return _login_page('<p class="err">Неверный email или пароль.</p>', pair=next == "pair", status_code=401)
+        token = jwt.encode(
+            {"exp": datetime.now(timezone.utc) + timedelta(days=_DAYS), "jti": secrets.token_urlsafe(16)},
+            secret, algorithm="HS256",
         )
-    token = jwt.encode(
-        {"exp": datetime.datetime.utcnow() + datetime.timedelta(days=_DAYS)},
-        _SECRET,
-        algorithm="HS256",
-    )
-    resp = RedirectResponse("/", status_code=302)
-    resp.set_cookie(
-        _COOKIE, token, httponly=True, samesite="lax", max_age=_DAYS * 86400
-    )
-    return resp
+        response = RedirectResponse(_PAIR_URL if next == "pair" else "/", status_code=303, headers=NO_STORE)
+        response.set_cookie(_COOKIE, token, httponly=True, secure=request.url.scheme == "https",
+                            samesite="lax", max_age=_DAYS * 86400)
+        return response
 
+    @app.get(_PAIR_URL, response_class=HTMLResponse)
+    def pair_page(request: Request):
+        csrf = _csrf(secret, request.cookies[_COOKIE])
+        sessions = "".join(
+            f'<li><form method="post" action="/tv/sessions/{escape(session_id)}/revoke">'
+            f'<input type="hidden" name="csrf" value="{csrf}"><button>Отключить ТВ</button></form></li>'
+            for session_id in pairings.sessions()
+        )
+        return _pair_page(
+            '<form method="post" action="/tv/pair">'
+            f'<input type="hidden" name="csrf" value="{csrf}">'
+            '<label for="pair-code">Код с экрана ТВ</label> '
+            '<input name="code" id="pair-code" inputmode="numeric" pattern="[0-9]{8}" required> '
+            '<button>Подтвердить подключение</button></form>'
+            f'<ul>{sessions}</ul>{_REMEMBER_CODE}'
+        )
 
-@app.get("/health")
-async def health():
-    return {"ok": True}
+    def check_csrf(request: Request, csrf: str) -> None:
+        if not secrets.compare_digest(csrf.encode(), _csrf(secret, request.cookies[_COOKIE]).encode()):
+            raise HTTPException(403, headers=NO_STORE)
 
+    @app.post(_PAIR_URL)
+    def approve(request: Request, code: str = Form(...), csrf: str = Form("")):
+        check_csrf(request, csrf)
+        try:
+            pairings.approve(code if re.fullmatch(r"[0-9]{8}", code) else "", user)
+        except PairingExpired:
+            raise HTTPException(410, headers=NO_STORE) from None
+        except PairingThrottled:
+            raise HTTPException(429, headers=NO_STORE | {"Retry-After": "600"}) from None
+        return _pair_page("<p>Готово. Вернитесь к телевизору.</p>"
+                          "<script>sessionStorage.removeItem('tv-pairing');</script>")
 
-_offline = Path("offline")
-if (_offline / "index.html").exists():
-    app.mount("/", StaticFiles(directory=str(_offline), html=True), name="static")
-else:
-    @app.get("/", response_class=HTMLResponse)
-    async def _not_ready():
-        return "<html><body><h2>Сайт готовится к работе. Зайдите позже.</h2></body></html>"
+    @app.post("/tv/sessions/{session_id}/revoke")
+    def revoke(request: Request, session_id: str, csrf: str = Form("")):
+        check_csrf(request, csrf)
+        if not pairings.revoke(session_id):
+            raise HTTPException(404, headers=NO_STORE)
+        return RedirectResponse(_PAIR_URL, status_code=303, headers=NO_STORE)
+
+    @app.get("/media/{media_id}")
+    def web_media(media_id: str):
+        result = media_link(catalogue, signer, media_id, tv_only=False)
+        return RedirectResponse(result.url, status_code=307, headers=NO_STORE)
+
+    @app.get("/health")
+    def health():
+        return {"ok": True}
+
+    web_root = release_dir / "site"
+    if (web_root / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=web_root, html=True), name="static")
+    else:
+        @app.get("/", response_class=HTMLResponse)
+        def not_ready():
+            return "<html><body><h2>Сайт готовится к работе. Зайдите позже.</h2></body></html>"
+
+    return app
