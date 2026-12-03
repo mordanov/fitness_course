@@ -173,5 +173,15 @@ or Hetzner. Run with `--api 28` for Android TV 9 or `--api 31` for Android TV 12
 ```
 
 The script checks phone-side approval, the authorized video request, and remote Back focus.
-On the TV itself, also confirm picture/audio, pause, seek, and the system installer update
-between two builds signed with the same release key.
+To exercise the updater, save the base APK, build and save a second debug APK with
+`FITSTARS_TV_VERSION_CODE=2` and the same debug origin and signing key, then append
+`--update-apk /path/to/second.apk --update-version 2` to the command. The script ends at the
+installer or the Android install-source settings. Add `--wait-for-update` to keep the fixture
+running while you confirm the installation, close the result with **Done** or **Back**, and
+verify that the updated app stays paired.
+If prompted, allow installs for the debug app, return to it and choose **Install update** again.
+Run this only on a test device; for a repeat after installation,
+use a newer pair of versions or remove the debug app from the test device first.
+
+On the TV itself, also confirm picture/audio, pause, seek, and the system installer update with
+two builds signed with the same release key.

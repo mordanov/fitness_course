@@ -66,7 +66,9 @@ internal class Updates(private val context: Context) {
     private val root = File(context.cacheDir, "updates")
 
     suspend fun downloadNewer(): File? = withContext(Dispatchers.IO) {
-        if (!BuildConfig.ORIGIN.startsWith("https://")) return@withContext null
+        val origin = BuildConfig.ORIGIN
+        val debugLoopback = BuildConfig.DEBUG && Regex("http://127\\.0\\.0\\.1:\\d{1,5}").matches(origin)
+        if (!origin.startsWith("https://") && !debugLoopback) return@withContext null
         val installed = packages.getPackageInfo(context.packageName, flags)
         val installedSigners = installed.signingInfo?.apkContentsSigners?.toSet().orEmpty()
         if (installedSigners.isEmpty()) return@withContext null

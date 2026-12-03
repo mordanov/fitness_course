@@ -1,5 +1,7 @@
 """Exercise a debug APK on a selected TV using only synthetic catalogue content."""
 import argparse
+import hashlib
+import json
 import re
 import secrets
 import subprocess
@@ -29,7 +31,16 @@ def main() -> None:
     parser.add_argument("--serial", required=True, help="TV device or emulator from adb devices")
     parser.add_argument("--api", type=int, required=True, help="Required Android API level")
     parser.add_argument("--apk", type=Path, required=True, help="APK built for the local debug origin")
+    parser.add_argument("--update-apk", type=Path, help="Newer APK built with the same debug key")
+    parser.add_argument("--update-version", type=int, help="Version code of --update-apk")
+    parser.add_argument("--wait-for-update", action="store_true", help="Wait for manual confirmation and verify pairing")
     args = parser.parse_args()
+    if (args.update_apk is None) != (args.update_version is None):
+        parser.error("--update-apk and --update-version must be supplied together")
+    if args.update_version is not None and args.update_version < 1:
+        parser.error("--update-version must be positive")
+    if args.wait_for_update and not args.update_apk:
+        parser.error("--wait-for-update requires --update-apk")
 
     def adb(*command: str) -> str:
         return subprocess.check_output([args.adb, "-s", args.serial, *command], text=True, timeout=60).strip()
@@ -44,8 +55,8 @@ def main() -> None:
         adb("shell", "uiautomator", "dump", display)
         return list(ET.fromstring(adb("exec-out", "cat", display)).iter("node"))
 
-    def wait_for(check, reason: str):
-        deadline = time.monotonic() + 35
+    def wait_for(check, reason: str, timeout: int = 35):
+        deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             result = check()
             if result:
@@ -89,8 +100,20 @@ def main() -> None:
         app = create_app(
             secret=web_secret, user=web_user, password=web_secret, state_dir=root / "state",
             release_dir=root / "release", fixture_path=Path(__file__).resolve().parents[1] / "server/tv_contract.json",
-            media_keys={"fixture-video": "test.mp4"}, signer=FixtureSigner(), secure_cookies=False,
+            updates_dir=root / "updates", media_keys={"fixture-video": "test.mp4"},
+            signer=FixtureSigner(), secure_cookies=False,
         )
+        if args.update_apk:
+            updates = root / "updates"
+            updates.mkdir()
+            name = f"fitstars-tv-{args.update_version}.apk"
+            data = args.update_apk.read_bytes()
+            (updates / name).write_bytes(data)
+            (updates / "latest.json").write_text(
+                json.dumps({"version_code": args.update_version, "apk_path": f"/updates/tv/{name}",
+                            "sha256": hashlib.sha256(data).hexdigest()}),
+                encoding="utf-8",
+            )
         root_app.mount("/", app)
         server = uvicorn.Server(uvicorn.Config(root_app, host="127.0.0.1", port=8765, access_log=False))
         server_thread = threading.Thread(target=server.run, daemon=True)
@@ -101,7 +124,7 @@ def main() -> None:
             adb("reverse", "--no-rebind", "tcp:8765", "tcp:8765")
             reverse = True
             adb("install", "-r", str(args.apk.resolve()))
-            adb("shell", "am", "start", "-W", "-n", ACTIVITY)
+            adb("shell", "am", "start", "-S", "-W", "-n", ACTIVITY)
 
             def pairing_code():
                 for node in screen():
@@ -135,6 +158,36 @@ def main() -> None:
 
             wait_for(focused_card, "Back did not restore focus to the original programme")
             print(f"Android TV API {actual}: pairing, playback request, and D-pad focus restoration passed")
+            if args.update_apk:
+                wait_for(lambda: visible("Установить обновление"), "TV did not offer the verified APK")
+                key("KEYCODE_DPAD_UP")
+                key("KEYCODE_DPAD_UP")
+                key("KEYCODE_DPAD_CENTER")
+
+                def system_installer():
+                    for node in screen():
+                        package = node.get("package", "")
+                        if package.endswith((".packageinstaller", ".permissioncontroller")):
+                            return "the Android package installer"
+                        if package in {"com.android.settings", "com.android.tv.settings"}:
+                            return "Android install-source settings"
+                    return None
+
+                destination = wait_for(system_installer, "Android did not open installer or install-source settings")
+                print(f"Android TV API {actual}: newer APK verified; opened {destination}")
+                if args.wait_for_update:
+                    print("Confirm the update with the TV remote within 90 seconds.", flush=True)
+
+                    def updated():
+                        package_info = adb("shell", "dumpsys", "package", PACKAGE)
+                        return re.search(rf"\bversionCode={args.update_version}\b", package_info)
+
+                    wait_for(updated, "Android did not install the new APK", timeout=90)
+                    print("Close the Android installation result with Done or Back.", flush=True)
+                    wait_for(lambda: not system_installer(), "Android installer is still open", timeout=90)
+                    adb("shell", "am", "start", "-S", "-W", "-n", ACTIVITY)
+                    wait_for(lambda: visible("Sample program"), "Updated app did not return to the paired catalogue")
+                    print(f"Android TV API {actual}: version {args.update_version} installed and pairing retained")
         finally:
             if reverse:
                 adb("reverse", "--remove", "tcp:8765")
