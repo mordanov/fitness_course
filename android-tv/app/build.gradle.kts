@@ -28,7 +28,7 @@ android {
             applicationIdSuffix = ".debug"
             val debugOrigin = providers.gradleProperty("fitstarsDebugOrigin").orNull
             if (debugOrigin != null) {
-                require(Regex("http://10\\.0\\.2\\.2:\\d{1,5}").matches(debugOrigin))
+                require(Regex("http://(10\\.0\\.2\\.2|127\\.0\\.0\\.1):\\d{1,5}").matches(debugOrigin))
                 buildConfigField("String", "ORIGIN", "\"$debugOrigin\"")
             }
 

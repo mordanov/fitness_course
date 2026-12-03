@@ -158,3 +158,20 @@ after the APK has been uploaded. The feed contains `version_code`, `apk_path` (f
 `/updates/tv/fitstars-tv-2.apk`), and the lowercase SHA-256 digest in `sha256`. Both routes are
 public over HTTPS and serve app binaries only, not catalogue or media. Test install and update
 on the supported TV runtimes before making the feed live.
+
+## 9. Repeat the local TV smoke test
+
+Start a TV emulator or connect a test TV with ADB enabled. Select the serial from `adb devices`.
+The debug APK and temporary loopback pairing fixture do not touch the production APK, VPS,
+or Hetzner. Run with `--api 28` for Android TV 9 or `--api 31` for Android TV 12.
+
+```bash
+(cd android-tv && ./gradlew -PfitstarsDebugOrigin=http://127.0.0.1:8765 :app:assembleDebug)
+.venv/bin/python -m scripts.smoke_tv \
+  --serial <tv-serial> --api 28 \
+  --apk android-tv/app/build/outputs/apk/debug/app-debug.apk
+```
+
+The script checks phone-side approval, the authorized video request, and remote Back focus.
+On the TV itself, also confirm picture/audio, pause, seek, and the system installer update
+between two builds signed with the same release key.
