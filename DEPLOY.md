@@ -35,6 +35,9 @@ Generate the release from the existing manifest, without contacting FitStars or 
 Upload the resolved release contents into a new directory on the VPS. Do not copy the raw
 manifest, failures, credentials, or the running SQLite database. Point the service at the
 new release and recreate it; keep the prior authenticated release for rollback.
+Keep the state volume across deployments: `tv.sqlite3` retains device pairings and
+`profiles.sqlite3` retains favorites and watch history. Older TV sessions keep
+catalogue access and can re-pair when they first open a personal list.
 
 ```bash
 .venv/bin/python -m fitstars.publish

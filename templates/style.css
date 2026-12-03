@@ -504,3 +504,21 @@ a.card-link:visited { color: var(--text); }
 @media (max-width: 360px) {
   .sections-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.catalogue-controls, .pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  margin-block: 1rem;
+}
+.catalogue-controls select, .pagination button, [data-favorite-key], .nav-logout {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+  padding: .4rem .7rem;
+  max-width: 100%;
+}
+.pagination button:disabled, [data-favorite-key]:disabled, .nav-logout:disabled { opacity: .5; }
+[data-favorite-key][aria-pressed="true"] { font-weight: bold; }

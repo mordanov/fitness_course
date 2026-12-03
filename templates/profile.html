@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block header %}<h1>{{ title }}</h1>{% endblock %}
+{% block content %}
+<ul class="cards" data-profile-list="{{ kind }}"></ul>
+<nav class="pagination" aria-label="Страницы">
+  <button type="button" data-profile-prev disabled>Назад</button>
+  <span data-profile-status aria-live="polite"></span>
+  <button type="button" data-profile-next disabled>Далее</button>
+</nav>
+{% endblock %}

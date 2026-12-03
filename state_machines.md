@@ -20,8 +20,13 @@
 
 - **States:** Pending, approved, redeemed, expired; TV session active, expired, revoked.
 - **Initial:** Pending when the TV requests a pairing.
-- **Transitions:** A signed-in browser approves a valid code. Only the initiating device can redeem approval once and create an active session. Expiry prevents redemption or session use; only the primary web account can revoke an active TV session.
+- **Transitions:** A signed-in browser approves a valid code. Only the initiating device can redeem approval once and create an active session. The primary web account can revoke any TV session; a TV can revoke its own session on logout. Old sessions can still browse and play but must re-pair for personal lists.
 - **Source:** `server/pairing.py`.
+
+## Web login and personal lists
+
+- **Transitions:** Login sets a browser cookie. CSRF-protected logout clears the cookie without affecting TV sessions. A course can be added to or removed from favorites. Ten seconds of playback or ending a shorter video records a watch; watching it again moves the existing record to the top.
+- **Source:** `server/main.py`, `server/profile.py`, `templates/profile.js`, `android-tv/app/src/main/java/ru/fitstars/tv/PlaybackScreen.kt`.
 
 ## Web playback recovery
 

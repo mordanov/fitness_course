@@ -39,12 +39,23 @@ class SQLitePairings:
                     scope TEXT NOT NULL, subject TEXT NOT NULL, expires REAL NOT NULL,
                     count INTEGER NOT NULL, PRIMARY KEY (scope, subject)
                 );
+                CREATE TABLE IF NOT EXISTS pairing_account (
+                    digest TEXT PRIMARY KEY REFERENCES pairing(digest) ON DELETE CASCADE,
+                    account TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS session_account (
+                    id TEXT PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE,
+                    account TEXT NOT NULL
+                );
+                DELETE FROM pairing_account WHERE digest NOT IN (SELECT digest FROM pairing);
+                DELETE FROM session_account WHERE id NOT IN (SELECT id FROM session);
             """)
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
         db = sqlite3.connect(self.path, timeout=5)
         try:
+            db.execute("PRAGMA foreign_keys = ON")
             with db:
                 yield db
         finally:
@@ -82,11 +93,13 @@ class SQLitePairings:
         now = self.clock().timestamp()
         self._attempt("approve", account, now, 10, 600)
         with self._connect() as db:
-            if not db.execute(
-                "UPDATE pairing SET approved = 1 WHERE code = ? AND expires > ? AND approved = 0",
+            row = db.execute(
+                "UPDATE pairing SET approved = 1 WHERE code = ? AND expires > ? AND approved = 0 RETURNING digest",
                 (code, now),
-            ).rowcount:
+            ).fetchone()
+            if not row:
                 raise PairingExpired
+            db.execute("INSERT INTO pairing_account VALUES (?, ?)", (row[0], account))
 
     def limit_redeem(self, client: str) -> None:
         self._attempt("redeem", client, self.clock().timestamp(), 30, 60)
@@ -95,8 +108,10 @@ class SQLitePairings:
         digest, now = _hash(device_secret), self.clock()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT approved FROM pairing WHERE digest = ? AND expires > ?",
-                             (digest, now.timestamp())).fetchone()
+            row = db.execute("""
+                SELECT approved, account FROM pairing LEFT JOIN pairing_account USING(digest)
+                WHERE digest = ? AND expires > ?
+            """, (digest, now.timestamp())).fetchone()
             if row is None:
                 raise PairingExpired
             if not row[0]:
@@ -104,15 +119,21 @@ class SQLitePairings:
             db.execute("DELETE FROM pairing WHERE digest = ?", (digest,))
             token = secrets.token_urlsafe(32)
             expires = now + timedelta(days=30)
-            db.execute("INSERT INTO session VALUES (?, ?, ?)",
-                       (secrets.token_urlsafe(18), _hash(token), expires.timestamp()))
+            session_id = secrets.token_urlsafe(18)
+            db.execute("INSERT INTO session VALUES (?, ?, ?)", (session_id, _hash(token), expires.timestamp()))
+            if row[1] is not None:
+                db.execute("INSERT INTO session_account VALUES (?, ?)", (session_id, row[1]))
             return TvSession(token=token, expires_at=expires)
 
     def session_id(self, token: str) -> str | None:
+        identity = self.identity(token)
+        return identity[0] if identity else None
+
+    def identity(self, token: str) -> tuple[str, str | None] | None:
         with self._connect() as db:
-            row = db.execute("SELECT id FROM session WHERE digest = ? AND expires > ?",
-                             (_hash(token), self.clock().timestamp())).fetchone()
-            return row[0] if row else None
+            return db.execute("""
+                SELECT id, account FROM session LEFT JOIN session_account USING(id) WHERE digest = ? AND expires > ?
+            """, (_hash(token), self.clock().timestamp())).fetchone()
 
     def sessions(self) -> list[str]:
         with self._connect() as db:

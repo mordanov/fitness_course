@@ -8,8 +8,7 @@ from .contracts import (
     RedeemPairing, Section, Snapshot, TvSession,
 )
 from .pairing import PairingExpired, PairingThrottled, SQLitePairings
-
-NO_STORE = {"Cache-Control": "no-store"}
+from .profile import NO_STORE, Profiles, profile_router
 
 
 class SnapshotCatalogue:
@@ -30,10 +29,15 @@ class SnapshotCatalogue:
                 else Snapshot(schema_version=1, packs=[]))
         return cls(data, media_keys)
 
-    def page(self, section: Section, offset: int, limit: int) -> PackPage:
-        packs = [pack for pack in self._packs.values() if pack.section == section]
+    def page(self, section: Section, offset: int, limit: int, category: str | None = None) -> PackPage:
+        packs = [pack for pack in self._packs.values() if pack.section == section and
+                 (not category or category in pack.categories)]
         cards = [PackCard(**pack.model_dump(exclude={"trainings"})) for pack in packs[offset:offset + limit]]
         return PackPage(items=cards, next_offset=offset + limit if offset + limit < len(packs) else None)
+
+    def categories(self, section: Section) -> list[str]:
+        return sorted({category for pack in self._packs.values() if pack.section == section
+                       for category in pack.categories}, key=str.casefold)
 
     def pack(self, section: Section, slug: str) -> Pack | None:
         return self._packs.get((section, slug))
@@ -53,13 +57,30 @@ def media_link(catalogue: Catalogue, signer: MediaSigner | None, media_id: str, 
     return signer.sign(key)
 
 
-def tv_router(catalogue: Catalogue, pairings: SQLitePairings, signer: MediaSigner | None) -> APIRouter:
+def tv_router(catalogue: Catalogue, pairings: SQLitePairings, signer: MediaSigner | None,
+              profiles: Profiles, accounts: frozenset[str]) -> APIRouter:
     router = APIRouter(prefix="/api/tv/v1")
 
-    def require_tv(request: Request) -> None:
+    def require_tv(request: Request) -> tuple[str, str | None]:
         scheme, _, token = request.headers.get("authorization", "").partition(" ")
-        if scheme.lower() != "bearer" or not 1 <= len(token) <= 64 or not pairings.session_id(token):
+        identity = pairings.identity(token) if scheme.lower() == "bearer" and 1 <= len(token) <= 64 else None
+        if not identity or (identity[1] is not None and identity[1] not in accounts):
             raise HTTPException(401, headers=NO_STORE | {"WWW-Authenticate": "Bearer"})
+        return identity
+
+    def profile_account(request: Request) -> str:
+        _, account = require_tv(request)
+        if account is None:
+            raise HTTPException(409, headers=NO_STORE)
+        return account
+
+    router.include_router(profile_router(profiles, profile_account, tv=True))
+
+    @router.post("/logout", status_code=204)
+    def logout(request: Request):
+        session_id, _ = require_tv(request)
+        pairings.revoke(session_id)
+        return Response(status_code=204, headers=NO_STORE)
 
     def client(request: Request) -> str:
         return request.client.host if request.client else "unknown"
@@ -87,10 +108,17 @@ def tv_router(catalogue: Catalogue, pairings: SQLitePairings, signer: MediaSigne
 
     @router.get("/packs")
     def packs(request: Request, response: Response, section: Section,
-              offset: int = Query(0, ge=0), limit: int = Query(24, ge=1, le=50)) -> PackPage:
+              offset: int = Query(0, ge=0), limit: int = Query(24, ge=1, le=50),
+              category: str | None = Query(None, max_length=200)) -> PackPage:
         require_tv(request)
         response.headers.update(NO_STORE)
-        return catalogue.page(section, offset, limit)
+        return catalogue.page(section, offset, limit, category)
+
+    @router.get("/categories")
+    def categories(request: Request, response: Response, section: Section):
+        require_tv(request)
+        response.headers.update(NO_STORE)
+        return {"categories": catalogue.categories(section)}
 
     @router.get("/packs/{section}/{slug}")
     def pack(request: Request, response: Response, section: Section, slug: str) -> Pack:

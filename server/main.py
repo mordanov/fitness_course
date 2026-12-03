@@ -18,7 +18,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from .contracts import MediaSigner
 from .media import HetznerSigner
 from .pairing import PairingExpired, PairingThrottled, SQLitePairings
-from .tv_api import NO_STORE, SnapshotCatalogue, media_link, tv_router
+from .profile import NO_STORE, Profiles, profile_router
+from .tv_api import SnapshotCatalogue, media_link, tv_router
 
 _LOGIN_HTML = """\
 <!doctype html>
@@ -131,8 +132,11 @@ class _AuthMiddleware(BaseHTTPMiddleware):
             account = None
         if account in self.accounts:
             request.state.account = account
-            return await call_next(request)
-        if path.startswith("/media/") or request.method not in {"GET", "HEAD"}:
+            response = await call_next(request)
+            if not path.startswith("/assets/"):
+                response.headers.update(NO_STORE)
+            return response
+        if path.startswith(("/media/", "/api/")) or request.method not in {"GET", "HEAD"}:
             return Response(status_code=401, headers=NO_STORE)
         dest = "/login?next=pair" if path == _PAIR_URL else "/login"
         return RedirectResponse(dest, status_code=302, headers=NO_STORE)
@@ -158,7 +162,8 @@ def _pair_page(body: str) -> HTMLResponse:
     return HTMLResponse(
         '<!doctype html><html lang="ru"><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>FitStars TV</title><main><h1>Подключение FitStars TV</h1>{body}</main></html>',
+        f'<title>FitStars TV</title><main><a href="/">← Каталог</a>'
+        f'<h1>Подключение FitStars TV</h1>{body}</main></html>',
         headers=NO_STORE | {"Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY"},
     )
 
@@ -188,10 +193,17 @@ def create_app(
     if signer is None and (base := os.getenv("S3_MEDIA_BASE_URL")):
         signer = HetznerSigner(base, os.environ["S3_ACCESS_KEY"], os.environ["S3_SECRET_KEY"])
     pairings = SQLitePairings(state_dir / "tv.sqlite3")
+    profiles = Profiles(state_dir / "profiles.sqlite3", release_dir / "profile.json")
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(_AuthMiddleware, secret=secret, owner=user, accounts=frozenset(passwords))
-    app.include_router(tv_router(catalogue, pairings, signer))
+    accounts = frozenset(passwords)
+    app.add_middleware(_AuthMiddleware, secret=secret, owner=user, accounts=accounts)
+    app.include_router(tv_router(catalogue, pairings, signer, profiles, accounts))
+
+    def csrf_token(request: Request) -> str:
+        return _csrf(secret, request.cookies[_COOKIE])
+
+    app.include_router(profile_router(profiles, lambda request: request.state.account, csrf=csrf_token))
 
     @app.get("/login", response_class=HTMLResponse)
     def login_page(next: str = ""):
@@ -231,8 +243,15 @@ def create_app(
         )
 
     def check_csrf(request: Request, csrf: str) -> None:
-        if not secrets.compare_digest(csrf.encode(), _csrf(secret, request.cookies[_COOKIE]).encode()):
+        if not secrets.compare_digest(csrf.encode(), csrf_token(request).encode()):
             raise HTTPException(403, headers=NO_STORE)
+
+    @app.post("/logout", status_code=204)
+    def logout(request: Request):
+        check_csrf(request, request.headers.get("X-FitStars-CSRF", ""))
+        response = Response(status_code=204, headers=NO_STORE)
+        response.delete_cookie(_COOKIE, secure=secure_cookies, httponly=True, samesite="lax")
+        return response
 
     @app.post(_PAIR_URL)
     def approve(request: Request, code: str = Form(...), csrf: str = Form("")):

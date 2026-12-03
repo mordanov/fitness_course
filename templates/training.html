@@ -7,7 +7,7 @@
 <p class="lesson-description">{{ d.subtitle }}{% if d.kcal %} · {{ d.kcal }} ккал{% endif %}</p>
 {% endblock %}
 {% block content %}
-{{ video(m.video(d.video) if d.video else None, item.source_url) }}
+{{ video(m.video(d.video) if d.video else None, item.source_url, key) }}
 {% if d.inventory %}<h2>Инвентарь</h2>{{ inventory(d.inventory, m) }}{% endif %}
 {% if description %}<div class="lesson-content">{{ description | safe }}</div>{% endif %}
 {% if d.steps %}<h2>Шаги</h2><ol class="steps">{% for s in d.steps %}<li><p>{{ s }}</p></li>{% endfor %}</ol>{% endif %}

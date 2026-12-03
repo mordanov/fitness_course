@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal, Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 Section = Literal["programs", "courses"]
 
@@ -17,6 +17,7 @@ class PackCard(BaseModel):
     slug: str
     title: str
     cover_media: str | None
+    categories: list[str] = Field(default_factory=list)
 
 
 class Pack(PackCard):
@@ -72,7 +73,8 @@ class Pairings(Protocol):
 
 
 class Catalogue(Protocol):
-    def page(self, section: Section, offset: int, limit: int) -> PackPage: ...
+    def page(self, section: Section, offset: int, limit: int, category: str | None = None) -> PackPage: ...
+    def categories(self, section: Section) -> list[str]: ...
     def pack(self, section: Section, slug: str) -> Pack | None: ...
     def media_key(self, media_id: str, *, tv_only: bool) -> str | None: ...
 

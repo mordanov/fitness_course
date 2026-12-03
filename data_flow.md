@@ -14,23 +14,30 @@
 
 - **Source:** The TV requests a pairing and presents the short code; a signed-in browser submits the code and a CSRF token.
 - **Sink:** SQLite pairing and session records; a bearer token in the TV's encrypted preferences.
-- **Transformations:** The browser authenticates as the primary or an additional web account; its session supplies the pairing approval identity. The initiating TV redeems its separate secret once. Only token and secret digests are persisted on the server.
+- **Transformations:** The browser authenticates as the primary or an additional web account. Its account name is retained through pairing and redemption; only the digests of the TV token and pairing secret are stored.
 - **Evidence:** `server/main.py`, `server/pairing.py`, `server/tv_api.py`, `android-tv/app/src/main/java/ru/fitstars/tv/MainActivity.kt`.
 
 ## TV catalogue and playback
 
 - **Source:** A versioned TV snapshot exported by the local publisher, TV session, and an opaque media ID.
 - **Sink:** Android TV catalogue and player.
-- **Transformations:** Validate the TV session, return a page or pack, resolve an allowlisted media ID, and issue a temporary media link. The player obtains bytes from storage directly.
+- **Transformations:** Validate the TV session, filter packs by category before paginating, resolve an allowlisted media ID, and issue a temporary media link. The player obtains bytes from storage directly.
 - **Shape:** `Snapshot` → `PackPage` or `Pack`; media ID → `MediaLink`.
 - **Evidence:** `server/tv_api.py`, `server/media.py`, `android-tv/app/src/main/java/ru/fitstars/tv/PlaybackScreen.kt`.
 
 ## Release publication and web playback
 
 - **Source:** The local manifest; generation needs no upstream API or storage access.
-- **Sink:** A single release containing `site/`, `tv.json`, and `media.json`; only `site/` is mounted as static files.
+- **Sink:** A single release containing `site/`, `tv.json`, `media.json`, and `profile.json`; only `site/` is mounted as static files.
 - **Transformations:** The publisher maps object keys to opaque media IDs and atomically switches the release symlink. FastAPI pins one release on startup. Web pages request `/media/{media_id}`; authenticated requests receive short-lived redirects to storage.
 - **Evidence:** `fitstars/publish.py`, `server/main.py`, `templates/player.js`.
+
+## Personal lists
+
+- **Source:** An authenticated browser or an account-bound TV session, a course selection or a playback event, and the published profile index.
+- **Sink:** `profiles.sqlite3` in the persistent state directory; paginated personal lists served with `no-store`.
+- **Transformations:** Validate the key against published courses or playable videos. Web writes require a cookie-bound CSRF token; TV writes use the bearer session's account. Both clients read the same account's records; TV history excludes videos outside the TV catalogue.
+- **Evidence:** `fitstars/publish.py`, `server/profile.py`, `server/tv_api.py`, `templates/profile.js`.
 
 ## TV update
 

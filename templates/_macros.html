@@ -1,5 +1,5 @@
-{% macro card(href, title, subtitle, image, locked=False) -%}
-<li class="card{% if locked %} locked{% endif %}" data-title="{{ title | lower }}">
+{% macro card(href, title, subtitle, image, locked=False, categories=[]) -%}
+<li class="card{% if locked %} locked{% endif %}" data-title="{{ title | lower }}" data-categories='{{ categories | tojson }}'>
   {% if locked %}<div class="card-link">{% else %}<a class="card-link" href="{{ href }}">{% endif %}
     <div class="card-image">{% if image %}<img src="{{ image }}" alt="" loading="lazy">{% endif %}</div>
     <div class="card-body">
@@ -11,9 +11,18 @@
 </li>
 {%- endmacro %}
 
-{% macro video(src, original) -%}
+{% macro pagination(root) -%}
+<nav class="pagination" aria-label="Страницы каталога">
+  <button type="button" id="catalogue-prev" disabled>Назад</button>
+  <span id="catalogue-status" aria-live="polite"></span>
+  <button type="button" id="catalogue-next" disabled>Далее</button>
+</nav>
+<script defer src="{{ root }}assets/catalogue.js"></script>
+{%- endmacro %}
+
+{% macro video(src, original, key) -%}
 {% if src %}
-<video controls preload="metadata" playsinline src="{{ src }}" data-media="{{ src }}">
+<video controls preload="metadata" playsinline src="{{ src }}" data-media="{{ src }}" data-watch-key="{{ key }}">
   Ваш браузер не поддерживает HTML5 видео.
 </video>
 <button type="button" hidden>Повторить загрузку видео</button>

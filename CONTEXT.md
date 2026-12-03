@@ -1,6 +1,6 @@
 # FitStars
 
-A private web catalogue and a planned Android TV client. The downloader maintains the content used by both.
+A private web catalogue and Android TV client. The downloader maintains the content used by both.
 
 ## Language
 
@@ -43,8 +43,20 @@ A login for the private catalogue that can approve TV pairing. The primary web a
 <!-- source: server/main.py -->
 
 **TV session**:
-A TV's revocable authorization, separate from the browser login.
+A TV's revocable authorization, separate from the browser login. New sessions retain the approving web account for access to its personal lists.
 <!-- source: server/contracts.py, docs/superpowers/specs/2026-12-03-fitstars-web-android-tv-design.md -->
+
+**Catalogue category**:
+A saved label used to filter one section. For recipes this is the dish type.
+<!-- source: fitstars/render.py -->
+
+**Favorites**:
+A web account's saved courses, shared with TVs paired under that account.
+<!-- source: server/profile.py -->
+
+**Watch history**:
+A web account's recently watched individual videos, newest first. TV shows only trainings it can play.
+<!-- source: server/profile.py -->
 
 **TV release**:
 A newer, signed APK for the same installed TV application, advertised by the update feed.
