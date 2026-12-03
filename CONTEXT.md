@@ -1,0 +1,43 @@
+# FitStars
+
+A private web catalogue and a planned Android TV client. The downloader maintains the content used by both.
+
+## Language
+
+**Section**:
+One of Blog, Recipes, Courses, or Programs. TV only includes Courses and Programs.
+<!-- source: fitstars/render.py:15, server/contracts.py:6 -->
+
+**Item**:
+A manifest record for a post, recipe, pack, or training. Its status says whether its content is available.
+<!-- source: fitstars/models.py -->
+
+**Pack**:
+A course or program containing trainings.
+_Avoid_: Playlist
+<!-- source: fitstars/sections/packs.py, server/contracts.py:23 -->
+
+**Training**:
+A workout or lesson within a pack. Its video may be unavailable.
+<!-- source: fitstars/sections/packs.py, server/contracts.py:9 -->
+
+**Asset**:
+An image or video associated with an item and uploaded separately from the page.
+<!-- source: fitstars/models.py, fitstars/assets.py -->
+
+**Manifest**:
+The downloader's persistent record of items, section order, and asset state.
+_Avoid_: TV snapshot
+<!-- source: fitstars/manifest.py -->
+
+**TV snapshot**:
+The versioned read-only view of TV packs and trainings, separate from the downloader's manifest.
+<!-- source: server/contracts.py -->
+
+**TV pairing**:
+The one-time process that lets a signed-in web user approve an initiating TV and grant it a TV session.
+<!-- source: server/contracts.py, docs/superpowers/specs/2026-12-03-fitstars-web-android-tv-design.md -->
+
+**TV session**:
+A TV's revocable authorization, separate from the browser login.
+<!-- source: server/contracts.py, docs/superpowers/specs/2026-12-03-fitstars-web-android-tv-design.md -->

@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "packs": [
+    {
+      "section": "programs",
+      "slug": "fixture",
+      "title": "Sample program",
+      "cover_media": "fixture-cover",
+      "trainings": [
+        {"id": "1", "title": "Sample training", "video_media": "fixture-video"}
+      ]
+    }
+  ]
+}
