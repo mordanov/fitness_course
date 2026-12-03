@@ -164,7 +164,7 @@ def create_app(
     user = user if user is not None else os.environ["GC_EMAIL"]
     password = password if password is not None else os.environ["GC_PASSWORD"]
     state_dir = state_dir or Path(os.getenv("FITSTARS_STATE_DIR", "offline/state"))
-    release_dir = release_dir or Path(os.getenv("FITSTARS_RELEASE_DIR", "offline/release"))
+    release_dir = (release_dir or Path(os.getenv("FITSTARS_RELEASE_DIR", "offline/release"))).resolve()
     snapshot = fixture_path or release_dir / "tv.json"
     catalogue = SnapshotCatalogue.load(snapshot, release_dir / "media.json", media_keys)
     if signer is None and (base := os.getenv("S3_MEDIA_BASE_URL")):

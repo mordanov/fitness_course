@@ -5,10 +5,10 @@
 ## Downloader and web
 
 - **Source:** Authenticated catalogue calls initiated by `download.py`.
-- **Sink:** `offline/manifest.json`, Hetzner objects, and rendered HTML.
+- **Sink:** `offline/manifest.json`, Hetzner objects, and the published release under `offline/release`.
 - **Transformations:** Normalize section results into items, merge and transfer assets, save the manifest atomically, and render pages from it. FastAPI serves the generated site after web login.
 - **Shape:** Upstream JSON → `Item` and asset records → manifest, content-addressed image/video objects, and HTML.
-- **Evidence:** `download.py`, `fitstars/run.py`, `fitstars/manifest.py`, `fitstars/render.py`, `server/main.py`.
+- **Evidence:** `download.py`, `fitstars/run.py`, `fitstars/manifest.py`, `fitstars/publish.py`, `fitstars/render.py`, `server/main.py`.
 
 ## TV pairing
 
@@ -19,8 +19,15 @@
 
 ## TV catalogue and playback
 
-- **Source:** A versioned TV snapshot file, TV session, and an opaque media ID. Manifest export is not yet implemented.
+- **Source:** A versioned TV snapshot exported by the local publisher, TV session, and an opaque media ID.
 - **Sink:** Android TV catalogue and player.
 - **Transformations:** Validate the TV session, return a page or pack, resolve an allowlisted media ID, and issue a temporary media link. The player obtains bytes from storage directly.
 - **Shape:** `Snapshot` → `PackPage` or `Pack`; media ID → `MediaLink`.
 - **Evidence:** `server/tv_api.py`, `server/media.py`, `android-tv/app/src/main/java/ru/fitstars/tv/PlaybackScreen.kt`.
+
+## Release publication and web playback
+
+- **Source:** The local manifest; generation needs no upstream API or storage access.
+- **Sink:** A single release containing `site/`, `tv.json`, and `media.json`; only `site/` is mounted as static files.
+- **Transformations:** The publisher maps object keys to opaque media IDs and atomically switches the release symlink. FastAPI pins one release on startup. Web pages request `/media/{media_id}`; authenticated requests receive short-lived redirects to storage.
+- **Evidence:** `fitstars/publish.py`, `server/main.py`, `templates/player.js`.

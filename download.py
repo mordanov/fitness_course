@@ -15,7 +15,7 @@ import config
 from fitstars.api import Api, SessionLost
 from fitstars.assets import MediaQueue, check_tools
 from fitstars.manifest import Manifest
-from fitstars.render import render_site
+from fitstars.publish import publish
 from fitstars.run import Run
 from fitstars.s3 import S3
 from fitstars.sections import blog, packs, recipes
@@ -89,7 +89,7 @@ async def main() -> int:
         manifest.save()
         shutil.rmtree(config.TMP_DIR, ignore_errors=True)
 
-    pages = render_site(manifest, s3.base)
+    pages = publish(manifest, config.OUTPUT_DIR / "release")
     failures = write_failures(manifest)
     mins = (time.monotonic() - started) / 60
     print(f"\nfetched {run.fetched}, skipped {run.skipped}, failed {run.failed} items; "

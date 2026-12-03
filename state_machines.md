@@ -22,3 +22,10 @@
 - **Initial:** Pending when the TV requests a pairing.
 - **Transitions:** A signed-in browser approves a valid code. Only the initiating device can redeem approval once and create an active session. Expiry prevents redemption or session use; revocation ends session use.
 - **Source:** `server/pairing.py`.
+
+## Web playback recovery
+
+- **States:** Playing or paused, restoring, awaiting explicit retry.
+- **Initial:** The browser opens the authenticated media URL.
+- **Transitions:** A failed load automatically requests a fresh URL once. After metadata loads, the player restores the position and resumes if appropriate. Further failure exposes an explicit retry.
+- **Source:** `templates/player.js`.

@@ -13,10 +13,10 @@
 
 {% macro video(src, original) -%}
 {% if src %}
-<video controls preload="metadata" playsinline>
-  <source src="{{ src }}" type="video/mp4">
+<video controls preload="metadata" playsinline src="{{ src }}" data-media="{{ src }}">
   Ваш браузер не поддерживает HTML5 видео.
 </video>
+<button type="button" hidden>Повторить загрузку видео</button>
 {% else %}
 <div class="media-failed">
   Видео недоступно в копии.
