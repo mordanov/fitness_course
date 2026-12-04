@@ -4,16 +4,22 @@ Production origin: `https://fitness.miveralta.ru`. Follow `web-folders/documenta
 for `sites.yaml`, the three nginx templates, Compose integration, CI placeholders, and TLS.
 Use one FastAPI service without a separate frontend, PostgreSQL, or Redis. Preserve `/api/`
 paths as-is.
-`FitStars Web CI/CD` runs checks on pull requests and pushes to `main`. Run it manually
-from `main` to deploy the web service after checks pass. It builds a versioned local image
-via SSH, recreates only `fitstars-course`, checks HTTPS `/health`, and persists
+`FitStars Web CI/CD` runs checks on pull requests targeting `main` and on pushes to
+`main`. Pull requests do not deploy. When a pull request merges, the resulting push to
+`main` automatically deploys the web service after checks pass. The workflow builds a
+versioned local image via SSH, recreates only `fitstars-course`, checks HTTPS `/health`, and persists
 `FITSTARS_IMAGE_TAG` after success. On failure it attempts to restore the previous image.
 The host must already be provisioned and running a versioned local FitStars image, with
 `FITSTARS_IMAGE_REPOSITORY=fitstars-course` and one `FITSTARS_IMAGE_TAG` entry in
 `/home/deploy/web-folders/.env`. The deploy user needs Docker Compose access and write
 access to that directory. Keep the previous local image available for rollback.
 
-Set these GitHub environment secrets in `production`:
+In GitHub **Settings → Rules → Rulesets**, activate a branch ruleset targeting `main`.
+Enable **Require a pull request before merging**, require the `test` status check, block
+force pushes and branch deletion, and leave the bypass list empty, including for admins.
+Set the `production` environment to allow deployments only from `main`.
+
+Before merging a pull request that will deploy, set these GitHub environment secrets in `production`:
 
 | Secret | Value |
 | --- | --- |
