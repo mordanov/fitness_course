@@ -9,3 +9,6 @@ __pycache__/
 .idea/
 .DS_Store
 .tmp/
+android-tv/.gradle/
+android-tv/.kotlin/
+android-tv/app/build/
