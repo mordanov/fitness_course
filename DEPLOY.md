@@ -4,9 +4,27 @@ Production origin: `https://fitness.miveralta.ru`. Follow `web-folders/documenta
 for `sites.yaml`, the three nginx templates, Compose integration, CI placeholders, and TLS.
 Use one FastAPI service without a separate frontend, PostgreSQL, or Redis. Preserve `/api/`
 paths as-is.
-The manual `Publish FitStars` workflow publishes the image from `main`. Enable its `deploy`
-input only after provisioning the host and passing acceptance. Its `production` environment
-also needs `VPS_KNOWN_HOSTS`, populated from a known, verified VPS host key.
+`FitStars Web CI/CD` runs checks on pull requests and pushes to `main`. Run it manually
+from `main` to deploy the web service after checks pass. It builds a versioned local image
+via SSH, recreates only `fitstars-course`, checks HTTPS `/health`, and persists
+`FITSTARS_IMAGE_TAG` after success. On failure it attempts to restore the previous image.
+The host must already be provisioned and running a versioned local FitStars image, with
+`FITSTARS_IMAGE_REPOSITORY=fitstars-course` and one `FITSTARS_IMAGE_TAG` entry in
+`/home/deploy/web-folders/.env`. The deploy user needs Docker Compose access and write
+access to that directory. Keep the previous local image available for rollback.
+
+Set these GitHub environment secrets in `production`:
+
+| Secret | Value |
+| --- | --- |
+| `VPS_HOST` | SSH hostname or IP address |
+| `VPS_USER` | SSH user with access to the Compose project |
+| `VPS_SSH_KEY` | Dedicated private deploy key; authorize its public key for that user |
+| `VPS_KNOWN_HOSTS` | Verified SSH host-key entry for `VPS_HOST` |
+
+Runtime credentials stay in the VPS `.env`. This workflow does not publish the
+generated catalogue (including changes in `templates/`) or APKs and does not replace
+the release, state, or updates volumes. Publish catalogue changes separately as below.
 
 ## 1. Build & push Docker image
 
