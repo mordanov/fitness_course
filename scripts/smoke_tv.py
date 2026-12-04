@@ -133,7 +133,7 @@ def main() -> None:
 
             def pairing_code():
                 for node in screen():
-                    if match := re.fullmatch(r"Код: (\d{8})", node.get("text", "")):
+                    if match := re.fullmatch(r"(?:Код: )?(\d{8})", node.get("text", "")):
                         return match[1]
                 return None
 

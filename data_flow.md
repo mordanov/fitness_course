@@ -28,9 +28,9 @@
 
 - **Source:** A versioned TV snapshot exported by the local publisher, TV session, and an opaque media ID.
 - **Sink:** Android TV catalogue and player.
-- **Transformations:** Validate the TV session, filter packs by category before paginating, resolve an allowlisted media ID, and issue a temporary media link. The player obtains bytes from storage directly.
-- **Shape:** `Snapshot` → `PackPage` or `Pack`; media ID → `MediaLink`.
-- **Evidence:** `server/tv_api.py`, `server/media.py`, `android-tv/app/src/main/java/ru/fitstars/tv/PlaybackScreen.kt`.
+- **Transformations:** The server validates the TV session and filters packs by category before paginating. The publisher uses the training detail image, then the pack's training-list image, when an uploaded preview is available. The TV resolves allowlisted preview and playback IDs through the authenticated media endpoint and fetches bytes directly from storage.
+- **Shape:** `Snapshot` → `PackPage` or `Pack`; training `cover_media` is optional; an allowlisted media ID → `MediaLink`.
+- **Evidence:** `fitstars/publish.py`, `server/tv_api.py`, `server/media.py`, `android-tv/app/src/main/java/ru/fitstars/tv/MainActivity.kt`.
 
 ## Release publication and web playback
 
