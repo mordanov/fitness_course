@@ -1,14 +1,14 @@
-# FitStars — домашние тренировки для всей семьи
+# FitStars — Home Workouts for the Whole Family
 
-**Освободите немного места в гостиной — и включайте тренировку.** Занимайтесь вместе перед телевизором или выбирайте каждый свою программу. Не нужно подстраивать семейный день под расписание зала: открывайте занятие, когда удобно вам.
+**Clear a little space in the living room and press play.** Work out together on the big screen or pick a program of your own. With FitStars, workouts fit around your family's schedule, not the other way around.
 
-## У каждого свой ритм
+## What's supported
 
-- **Программы и курсы.** Выбирайте занятия по категориям и добавляйте любимые курсы в избранное, чтобы не искать их заново.
-- **Большой экран.** Привяжите Android TV к своему аккаунту через браузер и выбирайте тренировку пультом.
-- **Личные списки.** Избранное и история просмотров сохраняются отдельно для каждого аккаунта. Они доступны и в браузере, и на привязанном телевизоре.
-- **Не только тренировки.** В веб-версии есть рецепты для семейного меню и статьи о тренировках и полезных привычках.
+- **Web on phone, tablet, and desktop.** Browse workout programs, courses, recipes, and articles. Search the catalog or narrow it down by category.
+- **Android TV 9 and later.** Pair your TV with your account through a browser, then browse courses and programs by category and play workouts with your remote.
+- **Personal favorites and watch history.** Save courses for quick access and find individual videos you've watched. Each account has its own lists, shared between the web and its paired TVs.
+- **TV management from the web.** The primary account can view TV connection history and disconnect devices.
 
-**Выберите, с чего начнёте сегодня:** откройте программу в браузере или соберите семью у телевизора и включите занятие.
+**Pick a workout in your browser or gather the family around the TV and get moving.**
 
-[Инструкция по развёртыванию](DEPLOY.md)
+[Deployment guide](DEPLOY.md)
