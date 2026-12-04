@@ -208,9 +208,11 @@ the SDK's `apksigner verify --print-certs`.
 Publish the verified APK as `fitstars-tv-<version_code>.apk` in the mounted updates directory,
 without overwriting an existing version. Atomically replace `latest.json` in that directory only
 after the APK has been uploaded. The feed contains `version_code`, `apk_path` (for example
-`/updates/tv/fitstars-tv-2.apk`), and the lowercase SHA-256 digest in `sha256`. Both routes are
-public over HTTPS and serve app binaries only, not catalogue or media. Test install and update
-on the supported TV runtimes before making the feed live.
+`/updates/tv/fitstars-tv-2.apk`), and the lowercase SHA-256 digest in `sha256`. The feed and
+APKs are public over HTTPS, but do not expose catalogue or media. The login page points to
+`/updates/tv/download`, which redirects to the current APK without requiring an account.
+Its QR code uses the production HTTPS origin. Test install and update on the supported TV
+runtimes before making the feed live.
 
 ## 9. Repeat the local TV smoke test
 

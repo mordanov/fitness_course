@@ -53,6 +53,13 @@
 - **Transformations:** Select a newer same-origin version, download with size bounds, verify checksum, package and signing certificate, then hand the app to Android with a read-only content URI.
 - **Evidence:** `server/main.py`, `android-tv/app/src/main/java/ru/fitstars/tv/Updates.kt`.
 
+## First-time TV app download
+
+- **Source:** The published `latest.json` and the versioned APK on the updates volume.
+- **Sink:** The login page and the public `/updates/tv/download` endpoint.
+- **Transformations:** If the feed names an existing local APK for that version, the login page displays a link and a QR code for the stable endpoint. The endpoint issues a non-cacheable redirect to that APK. No web account or TV session is required for downloading the installer.
+- **Evidence:** `server/main.py`.
+
 ## Storage privacy cutover
 
 - **Source:** Object and bucket ACLs and the explicit read-only signer policy in the dedicated Hetzner bucket.

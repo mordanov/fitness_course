@@ -10,9 +10,11 @@ from html import escape
 from pathlib import Path
 
 import jwt
+import qrcode
 from fastapi import FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from qrcode.image.svg import SvgPathImage
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .contracts import MediaSigner
@@ -32,6 +34,7 @@ _LOGIN_HTML = """\
   *, *::before, *::after {{ box-sizing: border-box; }}
   body {{
     margin: 0;
+    padding: 1rem;
     min-height: 100dvh;
     display: flex;
     align-items: center;
@@ -39,7 +42,7 @@ _LOGIN_HTML = """\
     background: #f0faf9;
     font: 16px/1.5 system-ui, -apple-system, sans-serif;
   }}
-  form {{
+  .login-card {{
     width: 100%;
     max-width: 360px;
     padding: 2rem;
@@ -65,9 +68,19 @@ _LOGIN_HTML = """\
   }}
   button:hover {{ background: #0f766e; }}
   .err {{ color: #dc2626; font-size: .875rem; margin-bottom: 1rem; }}
+  .tv-download {{
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid #d1d5db;
+    text-align: center;
+  }}
+  .tv-download h2 {{ margin: 0; font-size: 1rem; color: #134e4a; }}
+  .tv-download svg {{ display: block; width: 9rem; height: auto; margin: auto; }}
+  .tv-download a {{ color: #0f766e; }}
 </style>
 </head>
 <body>
+<main class="login-card">
 <form method="post" action="/login">
   <h1>🏋️ FitStars</h1>
   {error}
@@ -78,6 +91,8 @@ _LOGIN_HTML = """\
   <input id="password" name="password" type="password" autocomplete="current-password" required>
   <button type="submit">Войти</button>
 </form>
+{tv_download}
+</main>
 {script}
 </body>
 </html>"""
@@ -85,6 +100,9 @@ _LOGIN_HTML = """\
 _COOKIE = "fitstars_token"
 _DAYS = 30
 _PAIR_URL = "/tv/pair"
+_TV_UPDATES = "/updates/tv/"
+_TV_DOWNLOAD = f"{_TV_UPDATES}download"
+_TV_APK_NAME = re.compile(r"fitstars-tv-[1-9][0-9]{0,9}\.apk")
 _REMEMBER_CODE = """<script>
 try {
   const code = location.hash.slice(1);
@@ -142,16 +160,42 @@ class _AuthMiddleware(BaseHTTPMiddleware):
         return RedirectResponse(dest, status_code=302, headers=NO_STORE)
 
 
-def _login_page(error: str = "", *, pair: bool = False, status_code: int = 200) -> HTMLResponse:
+def _login_page(error: str = "", *, tv_download: str = "", pair: bool = False,
+                status_code: int = 200) -> HTMLResponse:
     return HTMLResponse(
         _LOGIN_HTML.format(
             error=error,
             continuation='<input type="hidden" name="next" value="pair">' if pair else "",
+            tv_download=tv_download,
             script=_REMEMBER_CODE if pair else "",
         ),
         status_code=status_code,
         headers=NO_STORE,
     )
+
+
+def _published_file(path: Path) -> bool:
+    return not path.is_symlink() and path.is_file()
+
+
+def _latest_tv_apk(updates_dir: Path) -> str | None:
+    feed = updates_dir / "latest.json"
+    try:
+        if not _published_file(feed):
+            return None
+        release = json.loads(feed.read_bytes())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(release, dict):
+        return None
+    version = release.get("version_code")
+    if type(version) is not int or not 1 <= version <= 9_999_999_999:
+        return None
+    filename = f"fitstars-tv-{version}.apk"
+    path = f"{_TV_UPDATES}{filename}"
+    if release.get("apk_path") == path and _published_file(updates_dir / filename):
+        return path
+    return None
 
 
 def _csrf(secret: str, token: str) -> str:
@@ -244,16 +288,27 @@ def create_app(
 
     app.include_router(profile_router(profiles, lambda request: request.state.account, csrf=csrf_token))
 
+    qr = qrcode.make(f"https://fitness.miveralta.ru{_TV_DOWNLOAD}", image_factory=SvgPathImage)
+    download_block = (
+        '<section class="tv-download"><h2>FitStars для Android TV</h2>'
+        f'<div aria-hidden="true">{qr.to_string().decode()}</div>'
+        f'<a href="{_TV_DOWNLOAD}" download>Скачать APK</a></section>'
+    )
+
+    def tv_download_section() -> str:
+        return download_block if _latest_tv_apk(updates_dir) else ""
+
     @app.get("/login", response_class=HTMLResponse)
     def login_page(next: str = ""):
-        return _login_page(pair=next == "pair")
+        return _login_page(pair=next == "pair", tv_download=tv_download_section())
 
     @app.post("/login")
     def login(email: str = Form(...), password_input: str = Form(alias="password"),
               next: str = Form("")):
         expected = passwords.get(email)
         if expected is None or not secrets.compare_digest(password_input.encode(), expected):
-            return _login_page('<p class="err">Неверный логин или пароль.</p>', pair=next == "pair", status_code=401)
+            return _login_page('<p class="err">Неверный логин или пароль.</p>',
+                               tv_download=tv_download_section(), pair=next == "pair", status_code=401)
         token = jwt.encode(
             {"sub": email, "exp": datetime.now(timezone.utc) + timedelta(days=_DAYS),
              "jti": secrets.token_urlsafe(16)},
@@ -330,17 +385,24 @@ def create_app(
     def health():
         return {"ok": True}
 
-    @app.get("/updates/tv/{filename:path}", include_in_schema=False)
+    @app.get(_TV_DOWNLOAD, include_in_schema=False)
+    def download_tv_apk():
+        path = _latest_tv_apk(updates_dir)
+        if path is None:
+            raise HTTPException(404, headers=NO_STORE)
+        return RedirectResponse(path, headers=NO_STORE)
+
+    @app.get(f"{_TV_UPDATES}{{filename:path}}", include_in_schema=False)
     def tv_update(filename: str):
         if filename == "latest.json":
             content_type, headers = "application/json", NO_STORE
-        elif re.fullmatch(r"fitstars-tv-[1-9][0-9]{0,9}\.apk", filename):
+        elif _TV_APK_NAME.fullmatch(filename):
             content_type = "application/vnd.android.package-archive"
             headers = {"Cache-Control": "public, max-age=31536000, immutable"}
         else:
             raise HTTPException(404)
         path = updates_dir / filename
-        if path.is_symlink() or not path.is_file():
+        if not _published_file(path):
             raise HTTPException(404)
         return FileResponse(path, media_type=content_type, headers=headers)
 
