@@ -15,7 +15,7 @@
     <tr><th>100 г</th><td>{{ d.per100.kcal }}</td><td>{{ d.per100.protein }}</td><td>{{ d.per100.fat }}</td><td>{{ d.per100.carbs }}</td></tr>
   </tbody>
 </table>
-{% if d.video %}<h2>Видео</h2>{{ video(m.video(d.video), item.source_url) }}{% endif %}
+{% if d.video %}<h2>Видео</h2>{{ video(m.video(d.video), item.source_url, key) }}{% endif %}
 {% if d.ingredients %}
 <h2>Ингредиенты</h2>
 <ul class="ingredients">

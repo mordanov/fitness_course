@@ -5,13 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}FitStars{% endblock %} — FitStars</title>
 <link rel="stylesheet" href="{{ root }}assets/style.css">
+<script defer src="{{ root }}assets/player.js"></script>
+<script defer src="{{ root }}assets/profile.js"></script>
 <link rel="icon" type="image/svg+xml" href="{{ root }}assets/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="{{ root }}assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="{{ root }}assets/favicon-16.png">
 <link rel="apple-touch-icon" href="{{ root }}assets/apple-touch-icon.png">
+<link rel="manifest" href="{{ root }}assets/site.webmanifest">
+<meta name="theme-color" content="#1B5E70">
 </head>
 <body>
 <div class="page">
   <header>
+    <nav class="sections-nav" aria-label="Разделы каталога">
+      <a href="{{ root }}programs/index.html">Программы</a>
+      <a href="{{ root }}courses/index.html">Курсы</a>
+      <a href="{{ root }}recipes/index.html">Рецепты</a>
+      <a href="{{ root }}blog/index.html">Блог</a>
+      <a href="{{ root }}favorites/index.html">Избранное</a>
+      <a href="{{ root }}history/index.html">История</a>
+      <a href="/tv/pair">ТВ</a>
+      <button type="button" class="nav-logout" data-logout disabled>Выйти</button>
+    </nav>
+    <span data-logout-status aria-live="polite"></span>
     <div class="breadcrumb">
       <a href="{{ root }}index.html">🏋️ FitStars</a>{% block crumbs %}{% endblock %}
     </div>

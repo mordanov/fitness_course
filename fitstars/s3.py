@@ -8,7 +8,7 @@ from boto3.s3.transfer import TransferConfig
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-_EXTRA = {"ACL": "public-read", "CacheControl": "public, max-age=31536000, immutable"}
+_EXTRA = {"CacheControl": "private, no-store"}
 _MB = 1024 * 1024
 
 
