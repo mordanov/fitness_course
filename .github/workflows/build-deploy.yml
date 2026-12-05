@@ -23,6 +23,31 @@ jobs:
       - run: python -m pytest -q
       - run: bash -n .github/scripts/deploy-web.sh
 
+  android-unit-tests:
+    name: Android TV unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android-tv
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            android-tv/**/*.gradle.kts
+            android-tv/gradle/wrapper/gradle-wrapper.properties
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;34.0.0'
+      - name: Run Android TV unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test

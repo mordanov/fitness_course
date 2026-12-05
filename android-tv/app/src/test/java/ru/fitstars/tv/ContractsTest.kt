@@ -41,5 +41,27 @@ class ContractsTest {
         assertEquals(Section.Programs, pack.section)
         assertEquals("fixture-cover", pack.coverMedia)
         assertEquals("fixture-video", pack.trainings.single().videoMedia)
+        assertEquals(null, pack.trainings.single().coverMedia)
+    }
+
+    @Test
+    fun preservesLessonPreviewWhenVideoIsUnavailable() {
+        val pack = Json.decodeFromString<Pack>(
+            """
+            {
+              "section": "courses", "slug": "pack", "title": "Pack", "cover_media": "pack-cover",
+              "trainings": [
+                {"id": "1", "title": "First", "video_media": null, "cover_media": "lesson-cover"},
+                {"id": "2", "title": "Second", "video_media": "lesson-video", "cover_media": null}
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        val (first, second) = pack.trainingPage(0).items
+        assertEquals("lesson-cover", first.coverMedia)
+        assertEquals(null, first.videoMedia)
+        assertEquals(null, second.coverMedia)
+        assertEquals("lesson-video", second.videoMedia)
     }
 }
