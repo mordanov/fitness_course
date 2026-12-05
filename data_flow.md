@@ -51,6 +51,7 @@
 - **Source:** CI produces a signed, versioned APK when Android release inputs change. The production HTTPS origin serves it and `latest.json`. A debug build can also read a synthetic feed through ADB reverse on HTTP `127.0.0.1`.
 - **Sink:** The TV's private cache and then the Android package installer.
 - **Transformations:** Select a newer same-origin version, download with size bounds, verify checksum, package and signing certificate, then hand the app to Android with a read-only content URI.
+- **Signing migration:** The first release after version 3 uses a pinned replacement certificate and is installed manually after uninstalling version 3. Later releases keep the same certificate for in-place updates.
 - **Evidence:** `.github/scripts/release-tv.sh`, `.github/scripts/publish-tv.py`, `server/main.py`, `android-tv/app/src/main/java/ru/fitstars/tv/Updates.kt`.
 
 ## First-time TV app download

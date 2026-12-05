@@ -1,6 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+verify_signers() {
+    local previous=$1 current=$2 candidate=$3
+    [[ "$current" =~ ^[0-9a-f]{64}$ && "$candidate" =~ ^[0-9a-f]{64}$ ]] || return 1
+    if [[ "$previous" == 3 && "$current" == 5bb827f1960945901be809d2985ef0b6e83b8644f214b3c0cb53c661a3651f1f ]]; then
+        # Version 3's private key was lost. Only the pinned replacement may succeed it.
+        [[ "$candidate" == 8ddbe809253f65f6f6b37602581b114c7810c6e315941f81144ee83d01b02bbf ]]
+    else
+        [[ "$candidate" == "$current" ]]
+    fi
+}
+
+if [[ "${1:-}" == verify-signers ]]; then
+    verify_signers "${@:2}"
+    exit
+fi
+
 source=$(git ls-tree -r HEAD -- android-tv/app/src/main android-tv/app/src/release \
     android-tv/app/build.gradle.kts android-tv/build.gradle.kts android-tv/settings.gradle.kts \
     android-tv/gradle.properties android-tv/gradle android-tv/gradlew | sha256sum | cut -d' ' -f1)
@@ -60,7 +76,7 @@ certificate() {
 current_cert=$(certificate "$tmp/current.apk")
 [[ "$current_cert" =~ ^[0-9a-f]{64}$ ]]
 
-: "${FITSTARS_TV_KEYSTORE_BASE64:?Configure the existing production TV keystore in GitHub Actions}"
+: "${FITSTARS_TV_KEYSTORE_BASE64:?Configure the production TV keystore in GitHub Actions}"
 : "${FITSTARS_TV_STORE_PASSWORD:?}" "${FITSTARS_TV_KEY_ALIAS:?}" "${FITSTARS_TV_KEY_PASSWORD:?}"
 printf '%s' "$FITSTARS_TV_KEYSTORE_BASE64" | base64 --decode > "$tmp/signing.jks"
 unset FITSTARS_TV_KEYSTORE_BASE64
@@ -69,7 +85,8 @@ export FITSTARS_TV_KEYSTORE="$tmp/signing.jks" FITSTARS_TV_VERSION_CODE="$versio
 
 apk=android-tv/app/build/outputs/apk/release/app-release.apk
 new_cert=$(certificate "$apk")
-[[ "$new_cert" == "$current_cert" ]] || { echo "The APK signing certificate does not match production" >&2; exit 1; }
+verify_signers "$previous" "$current_cert" "$new_cert" ||
+    { echo "The APK signing certificate does not match the expected production certificate" >&2; exit 1; }
 badging=$("$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk")
 [[ "$badging" == "package: name='ru.miveralta.fitnesstv' versionCode='$version' "* ]]
 sha=$(sha256sum "$apk" | cut -d' ' -f1)

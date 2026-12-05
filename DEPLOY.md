@@ -212,7 +212,7 @@ releases do not have a source fingerprint. If the job fails, rerun it or push ag
 it compares against the published APK, not against the previous commit.
 
 Before merging the automation, configure these GitHub Actions secrets in the
-`production` environment: `FITSTARS_TV_KEYSTORE_BASE64` (base64 of the **existing**
+`production` environment: `FITSTARS_TV_KEYSTORE_BASE64` (base64 of the
 production signing keystore), `FITSTARS_TV_STORE_PASSWORD`, `FITSTARS_TV_KEY_ALIAS`,
 and `FITSTARS_TV_KEY_PASSWORD`. Do not print or commit these values. The job uses the
 existing verified SSH connection and discovers the updates directory from the running
@@ -228,6 +228,12 @@ The publisher chooses the next unused version code, verifies the APK's package,
 version and signing certificate against the currently published app, then uploads
 the APK before atomically replacing `latest.json`. A TV checks the feed and offers
 the update for manual confirmation. The job does not republish the web catalogue.
+
+Version 3 is the one exception: its original key was lost, so the first automated
+release must match the replacement certificate pinned in `.github/scripts/release-tv.sh`.
+Users on version 3 must uninstall it, install the new APK from `/updates/tv/download`,
+and pair the TV again. Favorites and watch history remain in the web account.
+Subsequent releases must match the already-published certificate.
 
 ### Manual publication
 

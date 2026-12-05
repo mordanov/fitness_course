@@ -78,3 +78,22 @@ def test_only_release_inputs_change_the_fingerprint(tmp_path):
     assert commit("server/main.py", "web change") == initial
     assert commit("android-tv/app/src/test/Test.kt", "test change") == initial
     assert commit("android-tv/app/src/main/AndroidManifest.xml", "app change") != initial
+
+
+def test_signing_change_is_only_allowed_for_the_pinned_version_3_migration():
+    old = "5bb827f1960945901be809d2985ef0b6e83b8644f214b3c0cb53c661a3651f1f"
+    new = "8ddbe809253f65f6f6b37602581b114c7810c6e315941f81144ee83d01b02bbf"
+    unknown = "0" * 64
+    for version, current, candidate, allowed in [
+        (3, old, new, True),
+        (3, old, old, False),
+        (4, new, new, True),
+        (3, old, unknown, False),
+        (4, old, new, False),
+        (4, new, old, False),
+    ]:
+        result = subprocess.run(
+            ["bash", str(SCRIPT.with_name("release-tv.sh")), "verify-signers", str(version), current, candidate],
+            capture_output=True,
+        )
+        assert (result.returncode == 0) is allowed
