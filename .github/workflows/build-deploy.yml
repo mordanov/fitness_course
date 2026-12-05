@@ -22,6 +22,7 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pytest -q
       - run: bash -n .github/scripts/deploy-web.sh
+      - run: bash -n .github/scripts/release-tv.sh
 
   android-unit-tests:
     name: Android TV unit tests
@@ -81,3 +82,39 @@ jobs:
             ssh "${ssh_args[@]}" "docker build -t fitstars-course:$GITHUB_SHA -"
           ssh "${ssh_args[@]}" "cd /home/deploy/web-folders && bash -s -- $GITHUB_SHA" \
             < .github/scripts/deploy-web.sh
+
+  release-android:
+    name: Publish Android TV update when release inputs change
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [deploy, android-unit-tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    concurrency: fitstars-tv-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            android-tv/**/*.gradle.kts
+            android-tv/gradle/wrapper/gradle-wrapper.properties
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;34.0.0'
+      - name: Sign and publish changed Android TV builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          FITSTARS_TV_KEYSTORE_BASE64: ${{ secrets.FITSTARS_TV_KEYSTORE_BASE64 }}
+          FITSTARS_TV_STORE_PASSWORD: ${{ secrets.FITSTARS_TV_STORE_PASSWORD }}
+          FITSTARS_TV_KEY_ALIAS: ${{ secrets.FITSTARS_TV_KEY_ALIAS }}
+          FITSTARS_TV_KEY_PASSWORD: ${{ secrets.FITSTARS_TV_KEY_PASSWORD }}
+        run: bash .github/scripts/release-tv.sh

@@ -28,7 +28,7 @@ Before merging a pull request that will deploy, set these GitHub environment sec
 | `VPS_SSH_KEY` | Dedicated private deploy key; authorize its public key for that user |
 | `VPS_KNOWN_HOSTS` | Verified SSH host-key entry for `VPS_HOST` |
 
-Runtime credentials stay in the VPS `.env`. This workflow does not publish the
+Runtime web credentials stay in the VPS `.env`. The web deployment job does not publish the
 generated catalogue (including changes in `templates/`) or APKs and does not replace
 the release, state, or updates volumes. Publish catalogue changes separately as below.
 
@@ -203,6 +203,33 @@ versioning; do not bypass that guard. Hetzner can label even the exact cross-pro
 policy public, so the legacy rewrite is not part of this bucket-block procedure.
 
 ## 8. Publish Android TV updates
+
+Pushes to `main` run the TV release job after web deployment and Android unit tests.
+The job compares Android release inputs (main/release sources and Gradle build files)
+with the last published build. Web, debug, and test-only edits do not change the version.
+The first automated run publishes the current Android build because existing manual
+releases do not have a source fingerprint. If the job fails, rerun it or push again:
+it compares against the published APK, not against the previous commit.
+
+Before merging the automation, configure these GitHub Actions secrets in the
+`production` environment: `FITSTARS_TV_KEYSTORE_BASE64` (base64 of the **existing**
+production signing keystore), `FITSTARS_TV_STORE_PASSWORD`, `FITSTARS_TV_KEY_ALIAS`,
+and `FITSTARS_TV_KEY_PASSWORD`. Do not print or commit these values. The job uses the
+existing verified SSH connection and discovers the updates directory from the running
+FitStars container. The deploy user needs Python 3.11+ and write access to that directory,
+which must already contain the current `latest.json` and its APK.
+
+To upload the keystore from a trusted workstation without printing it, run
+`base64 < "$FITSTARS_TV_KEYSTORE" | gh secret set FITSTARS_TV_KEYSTORE_BASE64 --env production`.
+Use GitHub's environment settings or `gh secret set NAME --env production` with
+interactive input for the other three secrets.
+
+The publisher chooses the next unused version code, verifies the APK's package,
+version and signing certificate against the currently published app, then uploads
+the APK before atomically replacing `latest.json`. A TV checks the feed and offers
+the update for manual confirmation. The job does not republish the web catalogue.
+
+### Manual publication
 
 The production APK package is `ru.miveralta.fitnesstv`. Keep the signing key backed up outside Git
 and reuse it on every release. Inject `FITSTARS_TV_KEYSTORE` (absolute path),
