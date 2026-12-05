@@ -42,8 +42,9 @@ jobs:
           cache-dependency-path: |
             android-tv/**/*.gradle.kts
             android-tv/gradle/wrapper/gradle-wrapper.properties
-      - name: Install Android SDK platform
-        run: sdkmanager "platforms;android-35"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;34.0.0'
       - name: Run Android TV unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 
