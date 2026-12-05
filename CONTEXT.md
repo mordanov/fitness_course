@@ -18,7 +18,7 @@ _Avoid_: Playlist
 <!-- source: fitstars/sections/packs.py, server/contracts.py:23 -->
 
 **Training**:
-A workout or lesson within a pack. Its video may be unavailable.
+A workout or lesson within a pack. Its video and preview image may be unavailable independently.
 <!-- source: fitstars/sections/packs.py, server/contracts.py:9 -->
 
 **Asset**:

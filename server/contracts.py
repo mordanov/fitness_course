@@ -10,6 +10,7 @@ class Training(BaseModel):
     id: str
     title: str
     video_media: str | None
+    cover_media: str | None = None
 
 
 class PackCard(BaseModel):

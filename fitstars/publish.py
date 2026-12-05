@@ -24,10 +24,12 @@ def publish(manifest: Manifest, current: Path) -> int:
         assets[opaque] = key
         return opaque
 
-    def asset(item: dict, field: str) -> str | None:
-        asset_id = (item.get("data") or {}).get(field)
+    def published_asset(item: dict, asset_id: str | None) -> str | None:
         record = (item.get("assets") or {}).get(asset_id, {})
         return media_id(record["s3_key"]) if record.get("status") == "done" else None
+
+    def asset(item: dict, field: str) -> str | None:
+        return published_asset(item, (item.get("data") or {}).get(field))
 
     try:
         pages = render_site(manifest, release / "site", lambda key: f"/media/{media_id(key)}")
@@ -57,13 +59,15 @@ def publish(manifest: Manifest, current: Path) -> int:
                     training_key = f"{key}/{training_id}"
                     training_title = (detail.get("data") or {}).get("title") or training.get("title") or training_id
                     video = asset(detail, "video") if detail.get("status") == "ok" else None
+                    preview = asset(detail, "card_image") or published_asset(item, training.get("image"))
                     if video:
-                        videos[training_key] = entry(training_key, section, slug, training_title, cover=cover,
+                        videos[training_key] = entry(training_key, section, slug, training_title, cover=preview or cover,
                                                      video=video, training=training_id, pack_title=title)
                     trainings.append({
                         "id": training_id,
                         "title": training.get("title") or training_title,
                         "video_media": video,
+                        "cover_media": preview,
                     })
                 packs.append({
                     "section": section, "slug": slug, "title": title, "categories": categories(section, data),

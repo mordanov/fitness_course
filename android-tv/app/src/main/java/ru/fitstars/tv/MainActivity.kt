@@ -1,7 +1,7 @@
 package ru.fitstars.tv
 
 import android.graphics.Bitmap
-import android.graphics.Color
+import android.graphics.Color as BitmapColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -10,14 +10,24 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,16 +37,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.ContentScale
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import androidx.lifecycle.lifecycleScope
 import androidx.tv.material3.Button
+import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.tv.material3.darkColorScheme
@@ -111,18 +128,46 @@ private fun PairScreen(api: TvApi, onSession: (String) -> Unit) {
             error = if (failure is ApiFailure && failure.status == 410) "Код истёк" else "Не удалось подключиться"
         }
     }
-    Page("Подключение FitStars TV") {
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Color.Black).padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         val current = code
         if (error != null) {
-            Text(error.orEmpty())
-            Retry("Получить новый код") { attempt++ }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(error.orEmpty(), color = Color.White)
+                Retry("Получить новый код") { attempt++ }
+            }
         } else if (current != null) {
             val bitmap = remember(current) { qr("${BuildConfig.ORIGIN}/tv/pair#$current") }
-            Image(bitmap.asImageBitmap(), "QR-код для входа", Modifier.size(152.dp))
-            Text("${BuildConfig.ORIGIN}/tv/pair")
-            Text("Код: $current", style = MaterialTheme.typography.headlineMedium)
+            val codeSize = minOf(120f, maxWidth.value / 6f)
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    Text("Подключение FitStars TV", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                    Text("Введите код на странице подключения или отсканируйте QR-код", color = Color.White)
+                }
+                Text(
+                    current, color = Color.White, fontSize = codeSize.sp, lineHeight = (codeSize * 1.1f).sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = (codeSize * 0.1f).sp, maxLines = 1,
+                )
+                Column(
+                    Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text("${BuildConfig.ORIGIN}/tv/pair", color = Color.White)
+                    Image(bitmap.asImageBitmap(), "QR-код для входа", Modifier.size(112.dp))
+                }
+            }
         } else {
-            Text("Получение кода…")
+            Text("Получение кода…", color = Color.White)
         }
     }
 }
@@ -130,7 +175,7 @@ private fun PairScreen(api: TvApi, onSession: (String) -> Unit) {
 private fun qr(value: String): Bitmap {
     val matrix = QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, 240, 240)
     val pixels = IntArray(matrix.width * matrix.height) { index ->
-        if (matrix[index % matrix.width, index / matrix.width]) Color.BLACK else Color.WHITE
+        if (matrix[index % matrix.width, index / matrix.width]) BitmapColor.BLACK else BitmapColor.WHITE
     }
     return Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
 }
@@ -285,8 +330,8 @@ private fun CatalogueScreen(
                     trainingOffset = offset
                 }
                 key(trainingOffset) {
-                    PagedFocusList(
-                        choices.items.map { it.title }, trainingFocus,
+                    TrainingGrid(
+                        api, token, choices.items, trainingFocus,
                         previous = choices.previousOffset?.let { { goToTrainingPage(it) } },
                         next = choices.nextOffset?.let { { goToTrainingPage(it) } },
                     ) {
@@ -464,6 +509,65 @@ private fun ProfileAction(title: String, focus: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
+private fun TrainingGrid(
+    api: TvApi,
+    token: String,
+    trainings: List<Training>,
+    index: Int,
+    previous: (() -> Unit)?,
+    next: (() -> Unit)?,
+    onSelect: (Int) -> Unit,
+) {
+    if (trainings.isEmpty()) {
+        Text("Нет доступных материалов")
+        return
+    }
+    val columns = 4
+    val selected = index.coerceIn(trainings.indices)
+    val requester = remember(selected) { FocusRequester() }
+    val grid = rememberLazyGridState(initialFirstVisibleItemIndex = selected / columns * columns)
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
+        state = grid,
+        contentPadding = PaddingValues(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        itemsIndexed(trainings, key = { _, training -> training.id }) { position, training ->
+            Card(
+                onClick = { onSelect(position) },
+                modifier = if (position == selected) Modifier.focusRequester(requester) else Modifier,
+                scale = CardDefaults.scale(focusedScale = 1.04f),
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Нет обложки", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    PackCover(api, token, training.coverMedia, Modifier.fillMaxSize())
+                }
+                Text(
+                    training.title,
+                    modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 10.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (previous != null || next != null) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (previous != null) Button(onClick = previous) { Text("Предыдущая страница") }
+                    if (next != null) Button(onClick = next) { Text("Следующая страница") }
+                }
+            }
+        }
+    }
+    LaunchedEffect(requester) { requester.requestFocus() }
+}
+
+@Composable
 private fun PagedFocusList(
     titles: List<String>,
     index: Int,
@@ -512,7 +616,10 @@ private fun FocusList(
 }
 
 @Composable
-private fun PackCover(api: TvApi, token: String, id: String?) {
+private fun PackCover(
+    api: TvApi, token: String, id: String?,
+    modifier: Modifier = Modifier.padding(end = 14.dp).size(width = 112.dp, height = 63.dp),
+) {
     if (id == null) return
     var url by remember(id) { mutableStateOf<String?>(null) }
     LaunchedEffect(id) {
@@ -524,7 +631,7 @@ private fun PackCover(api: TvApi, token: String, id: String?) {
     }
     AsyncImage(
         model = url, contentDescription = null, contentScale = ContentScale.Crop,
-        modifier = Modifier.padding(end = 14.dp).size(width = 112.dp, height = 63.dp),
+        modifier = modifier,
     )
 }
 

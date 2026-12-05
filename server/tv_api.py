@@ -16,10 +16,12 @@ class SnapshotCatalogue:
         self._packs = {(pack.section, pack.slug): pack for pack in snapshot.packs}
         self._media_keys = media_keys
         self._tv_media = {
-            asset for pack in self._packs.values()
-            for asset in (pack.cover_media, *(training.video_media for training in pack.trainings))
-            if asset is not None
+            pack.cover_media for pack in self._packs.values() if pack.cover_media is not None
         }
+        self._tv_media.update(
+            asset for pack in self._packs.values() for training in pack.trainings
+            for asset in (training.cover_media, training.video_media) if asset is not None
+        )
 
     @classmethod
     def load(cls, snapshot: Path, media_index: Path, media_keys: dict[str, str] | None = None):

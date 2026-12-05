@@ -16,6 +16,7 @@ data class Training(
     val id: String,
     val title: String,
     @SerialName("video_media") val videoMedia: String?,
+    @SerialName("cover_media") val coverMedia: String? = null,
 )
 
 @Serializable
