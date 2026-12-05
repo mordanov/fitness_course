@@ -192,7 +192,7 @@ private fun CatalogueScreen(
     var page by remember(tab, category, offset) { mutableStateOf<BrowsePage?>(null) }
     var card by remember { mutableStateOf<PackCard?>(null) }
     var pack by remember { mutableStateOf<Pack?>(null) }
-    var training by remember { mutableStateOf<Training?>(null) }
+    var unavailableTraining by remember { mutableStateOf<Training?>(null) }
     var playback by remember { mutableStateOf<PlaybackTarget?>(null) }
     var needsPairing by remember { mutableStateOf(false) }
     var pageError by remember(tab, category, offset) { mutableStateOf(false) }
@@ -259,7 +259,7 @@ private fun CatalogueScreen(
     BackHandler(enabled = playback != null || card != null || choosingCategory) {
         when {
             playback != null -> playback = null
-            training != null -> training = null
+            unavailableTraining != null -> unavailableTraining = null
             choosingCategory -> choosingCategory = false
             else -> {
                 card = null
@@ -297,8 +297,7 @@ private fun CatalogueScreen(
         return
     }
 
-    val selected = training
-    Page(selected?.title ?: card?.title ?: "FitStars TV") {
+    Page(unavailableTraining?.title ?: card?.title ?: "FitStars TV") {
         val currentCard = card
         val currentPack = pack
         when {
@@ -306,13 +305,9 @@ private fun CatalogueScreen(
                 Text("Не удалось загрузить каталог")
                 Retry("Повторить") { packAttempt++ }
             }
-            selected != null && currentCard != null -> {
-                val videoId = selected.videoMedia
-                if (videoId == null) Text("Видео недоступно") else Retry("Воспроизвести") {
-                    playback = PlaybackTarget("${currentCard.section.name.lowercase()}/${currentCard.slug}/${selected.id}",
-                        selected.title, videoId)
-                }
-                if (needsPairing) ProfileRepair(onUnauthorized, focus = videoId == null)
+            unavailableTraining != null -> {
+                Text("Видео недоступно")
+                if (needsPairing) ProfileRepair(onUnauthorized, focus = true)
             }
             currentPack != null -> {
                 if (needsPairing) {
@@ -330,13 +325,23 @@ private fun CatalogueScreen(
                     trainingOffset = offset
                 }
                 key(trainingOffset) {
-                    TrainingGrid(
+                    PagedCardGrid(
                         api, token, choices.items, trainingFocus,
+                        title = { it.title }, cover = { it.coverMedia },
                         previous = choices.previousOffset?.let { { goToTrainingPage(it) } },
                         next = choices.nextOffset?.let { { goToTrainingPage(it) } },
                     ) {
                         trainingFocus = it
-                        training = choices.items[it]
+                        val lesson = choices.items[it]
+                        val videoId = lesson.videoMedia
+                        if (videoId == null) {
+                            unavailableTraining = lesson
+                        } else {
+                            playback = PlaybackTarget(
+                                "${currentPack.section.name.lowercase()}/${currentPack.slug}/${lesson.id}",
+                                lesson.title, videoId,
+                            )
+                        }
                     }
                 }
             }
@@ -384,18 +389,30 @@ private fun CatalogueScreen(
                         if (entries.isEmpty() && !previous && next == null) {
                             LaunchedEffect(tabFocus) { tabFocus.requestFocus() }
                         }
-                        PagedFocusList(
-                            entries.map { it.title }, cardFocus,
-                            previous = if (previous) ({ cardFocus = 0; offsets = offsets.dropLast(1) }) else null,
-                            next = next?.let { ({ cardFocus = 0; offsets = offsets + it }) },
-                            cover = { i -> PackCover(api, token, entries.getOrNull(i)?.cover) },
-                        ) { index ->
+                        val previousPage: (() -> Unit)? =
+                            if (previous) ({ cardFocus = 0; offsets = offsets.dropLast(1) }) else null
+                        val nextPage: (() -> Unit)? = next?.let { ({ cardFocus = 0; offsets = offsets + it }) }
+                        val openEntry: (Int) -> Unit = { index ->
                             val entry = entries[index]
                             cardFocus = index
                             trainingFocus = 0
                             trainingOffset = 0
                             card = entry.card
                             playback = entry.playback
+                        }
+                        if (section != null && entries.isNotEmpty()) {
+                            PagedCardGrid(
+                                api, token, entries, cardFocus,
+                                title = { it.title }, cover = { it.cover },
+                                previous = previousPage, next = nextPage, onSelect = openEntry,
+                            )
+                        } else {
+                            PagedFocusList(
+                                entries.map { it.title }, cardFocus,
+                                previous = previousPage, next = nextPage,
+                                cover = { i -> PackCover(api, token, entries.getOrNull(i)?.cover) },
+                                onSelect = openEntry,
+                            )
                         }
                     }
                 }
@@ -509,21 +526,23 @@ private fun ProfileAction(title: String, focus: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TrainingGrid(
+private fun <T> PagedCardGrid(
     api: TvApi,
     token: String,
-    trainings: List<Training>,
+    entries: List<T>,
     index: Int,
+    title: (T) -> String,
+    cover: (T) -> String?,
     previous: (() -> Unit)?,
     next: (() -> Unit)?,
     onSelect: (Int) -> Unit,
 ) {
-    if (trainings.isEmpty()) {
+    if (entries.isEmpty()) {
         Text("Нет доступных материалов")
         return
     }
     val columns = 4
-    val selected = index.coerceIn(trainings.indices)
+    val selected = index.coerceIn(entries.indices)
     val requester = remember(selected) { FocusRequester() }
     val grid = rememberLazyGridState(initialFirstVisibleItemIndex = selected / columns * columns)
     LazyVerticalGrid(
@@ -533,7 +552,7 @@ private fun TrainingGrid(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        itemsIndexed(trainings, key = { _, training -> training.id }) { position, training ->
+        itemsIndexed(entries) { position, entry ->
             Card(
                 onClick = { onSelect(position) },
                 modifier = if (position == selected) Modifier.focusRequester(requester) else Modifier,
@@ -544,10 +563,10 @@ private fun TrainingGrid(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("Нет обложки", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    PackCover(api, token, training.coverMedia, Modifier.fillMaxSize())
+                    PackCover(api, token, cover(entry), Modifier.fillMaxSize())
                 }
                 Text(
-                    training.title,
+                    title(entry),
                     modifier = Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 10.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 2,

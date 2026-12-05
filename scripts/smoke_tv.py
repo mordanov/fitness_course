@@ -72,6 +72,18 @@ def main() -> None:
     def key(code: str):
         adb("shell", "input", "keyevent", code)
 
+    def four_columns(titles: list[str]) -> bool:
+        bounds = {node.get("text"): node.get("bounds", "") for node in screen()}
+        positions = [list(map(int, re.findall(r"\d+", bounds.get(title, "")))) for title in titles]
+        return (all(len(position) == 4 for position in positions)
+                and all(left[2] <= right[0] for left, right in zip(positions, positions[1:]))
+                and max(position[1] for position in positions) < min(position[3] for position in positions))
+
+    def focused(title: str) -> bool:
+        return any(node.get("focused") == "true" and
+                   any(child.get("text") == title for child in node.iter("node"))
+                   for node in screen())
+
     with tempfile.TemporaryDirectory(prefix="fitstars-tv-acceptance-") as directory:
         root = Path(directory)
         video = root / "test.mp4"
@@ -102,9 +114,19 @@ def main() -> None:
             requested.set()
             return FileResponse(video, media_type="video/mp4")
 
+        snapshot = json.loads((Path(__file__).resolve().parents[1] / "server/tv_contract.json").read_bytes())
+        snapshot["packs"][0]["trainings"].append({"id": "2", "title": "Unavailable lesson", "video_media": None})
+        for section, title, start in (("programs", "program", 2), ("courses", "course", 1)):
+            snapshot["packs"].extend(
+                {"section": section, "slug": f"fixture-{i}", "title": f"Sample {title} {i}",
+                 "cover_media": None, "trainings": []}
+                for i in range(start, 6)
+            )
+        fixture_path = root / "tv.json"
+        fixture_path.write_text(json.dumps(snapshot), encoding="utf-8")
         app = create_app(
             secret=web_secret, user=web_user, password=web_secret, state_dir=root / "state",
-            release_dir=root / "release", fixture_path=Path(__file__).resolve().parents[1] / "server/tv_contract.json",
+            release_dir=root / "release", fixture_path=fixture_path,
             updates_dir=root / "updates", media_keys={"fixture-video": "test.mp4"},
             signer=FixtureSigner(), secure_cookies=False,
         )
@@ -145,28 +167,31 @@ def main() -> None:
                 csrf = re.search(r'name="csrf" value="([^"]+)"', form.text)
                 if not csrf or browser.post("/tv/pair", data={"code": code, "csrf": csrf[1]}).status_code != 200:
                     raise RuntimeError("Browser pairing approval failed")
-            wait_for(lambda: visible("Sample program"), "TV catalogue did not load")
+            if args.update_apk:
+                wait_for(lambda: visible("Sample program"), "TV catalogue did not load")
+            else:
+                programs = ["Sample program"] + [f"Sample program {i}" for i in range(2, 5)]
+                wait_for(lambda: four_columns(programs), "Programs did not render four cards in one row")
             key("KEYCODE_DPAD_CENTER")
             wait_for(lambda: visible("Sample training"), "Pack did not open")
-            key("KEYCODE_DPAD_CENTER")
-            wait_for(lambda: visible("Воспроизвести"), "Training did not open")
             key("KEYCODE_DPAD_CENTER")
             if args.expire_media_links:
                 wait_for(lambda: visible("Повторить"), "Video failures did not show the retry button")
                 key("KEYCODE_DPAD_CENTER")
             if not requested.wait(20):
-                raise RuntimeError("TV did not request the authorized video")
+                raise RuntimeError("Selecting the lesson once did not start the authorized video")
             if args.expire_media_links:
                 print(f"Android TV API {actual}: auto-renewal then manual retry recovered the video request")
-            for _ in range(3):
-                key("KEYCODE_BACK")
-
-            def focused_card():
-                return any(node.get("focused") == "true" and
-                           any(child.get("text") == "Sample program" for child in node.iter("node"))
-                           for node in screen())
-
-            wait_for(focused_card, "Back did not restore focus to the original programme")
+            key("KEYCODE_BACK")
+            wait_for(lambda: focused("Sample training"), "Back did not restore focus to the original lesson")
+            key("KEYCODE_DPAD_RIGHT")
+            wait_for(lambda: focused("Unavailable lesson"), "D-pad did not reach the lesson without video")
+            key("KEYCODE_DPAD_CENTER")
+            wait_for(lambda: visible("Видео недоступно"), "Missing video did not show the unavailable message")
+            key("KEYCODE_BACK")
+            wait_for(lambda: focused("Unavailable lesson"), "Back did not restore focus to the unavailable lesson")
+            key("KEYCODE_BACK")
+            wait_for(lambda: focused("Sample program"), "Back did not restore focus to the original programme")
             print(f"Android TV API {actual}: pairing, playback request, and D-pad focus restoration passed")
             if args.update_apk:
                 wait_for(lambda: visible("Установить обновление"), "TV did not offer the verified APK")
@@ -198,6 +223,15 @@ def main() -> None:
                     adb("shell", "am", "start", "-S", "-W", "-n", ACTIVITY)
                     wait_for(lambda: visible("Sample program"), "Updated app did not return to the paired catalogue")
                     print(f"Android TV API {actual}: version {args.update_version} installed and pairing retained")
+            else:
+                key("KEYCODE_DPAD_UP")
+                key("KEYCODE_DPAD_UP")
+                key("KEYCODE_DPAD_RIGHT")
+                wait_for(lambda: focused("Курсы"), "D-pad did not reach the Courses tab")
+                key("KEYCODE_DPAD_CENTER")
+                courses = [f"Sample course {i}" for i in range(1, 5)]
+                wait_for(lambda: four_columns(courses), "Courses did not render four cards in one row")
+                print(f"Android TV API {actual}: programs and courses render four cards per row")
         finally:
             if reverse:
                 adb("reverse", "--remove", "tcp:8765")
