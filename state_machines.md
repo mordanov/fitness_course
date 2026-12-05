@@ -36,6 +36,11 @@
 - **Transitions:** A failed load automatically requests a fresh URL once. After metadata loads, the player restores the position and resumes if appropriate. Further failure exposes an explicit retry.
 - **Source:** `templates/player.js`.
 
+## TV lesson navigation
+
+- **Transitions:** Selecting a lesson with video starts playback directly. Selecting a lesson without video opens an unavailable message instead. Back from either screen returns to the same lesson tile.
+- **Source:** `android-tv/app/src/main/java/ru/fitstars/tv/MainActivity.kt`.
+
 ## TV update
 
 - **States:** No candidate, downloading, verified, deferred, awaiting Android confirmation.

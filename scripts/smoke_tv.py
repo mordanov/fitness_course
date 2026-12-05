@@ -115,6 +115,7 @@ def main() -> None:
             return FileResponse(video, media_type="video/mp4")
 
         snapshot = json.loads((Path(__file__).resolve().parents[1] / "server/tv_contract.json").read_bytes())
+        snapshot["packs"][0]["trainings"].append({"id": "2", "title": "Unavailable lesson", "video_media": None})
         for section, title, start in (("programs", "program", 2), ("courses", "course", 1)):
             snapshot["packs"].extend(
                 {"section": section, "slug": f"fixture-{i}", "title": f"Sample {title} {i}",
@@ -174,18 +175,22 @@ def main() -> None:
             key("KEYCODE_DPAD_CENTER")
             wait_for(lambda: visible("Sample training"), "Pack did not open")
             key("KEYCODE_DPAD_CENTER")
-            wait_for(lambda: visible("Воспроизвести"), "Training did not open")
-            key("KEYCODE_DPAD_CENTER")
             if args.expire_media_links:
                 wait_for(lambda: visible("Повторить"), "Video failures did not show the retry button")
                 key("KEYCODE_DPAD_CENTER")
             if not requested.wait(20):
-                raise RuntimeError("TV did not request the authorized video")
+                raise RuntimeError("Selecting the lesson once did not start the authorized video")
             if args.expire_media_links:
                 print(f"Android TV API {actual}: auto-renewal then manual retry recovered the video request")
-            for _ in range(3):
-                key("KEYCODE_BACK")
-
+            key("KEYCODE_BACK")
+            wait_for(lambda: focused("Sample training"), "Back did not restore focus to the original lesson")
+            key("KEYCODE_DPAD_RIGHT")
+            wait_for(lambda: focused("Unavailable lesson"), "D-pad did not reach the lesson without video")
+            key("KEYCODE_DPAD_CENTER")
+            wait_for(lambda: visible("Видео недоступно"), "Missing video did not show the unavailable message")
+            key("KEYCODE_BACK")
+            wait_for(lambda: focused("Unavailable lesson"), "Back did not restore focus to the unavailable lesson")
+            key("KEYCODE_BACK")
             wait_for(lambda: focused("Sample program"), "Back did not restore focus to the original programme")
             print(f"Android TV API {actual}: pairing, playback request, and D-pad focus restoration passed")
             if args.update_apk:

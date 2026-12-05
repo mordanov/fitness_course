@@ -192,7 +192,7 @@ private fun CatalogueScreen(
     var page by remember(tab, category, offset) { mutableStateOf<BrowsePage?>(null) }
     var card by remember { mutableStateOf<PackCard?>(null) }
     var pack by remember { mutableStateOf<Pack?>(null) }
-    var training by remember { mutableStateOf<Training?>(null) }
+    var unavailableTraining by remember { mutableStateOf<Training?>(null) }
     var playback by remember { mutableStateOf<PlaybackTarget?>(null) }
     var needsPairing by remember { mutableStateOf(false) }
     var pageError by remember(tab, category, offset) { mutableStateOf(false) }
@@ -259,7 +259,7 @@ private fun CatalogueScreen(
     BackHandler(enabled = playback != null || card != null || choosingCategory) {
         when {
             playback != null -> playback = null
-            training != null -> training = null
+            unavailableTraining != null -> unavailableTraining = null
             choosingCategory -> choosingCategory = false
             else -> {
                 card = null
@@ -297,8 +297,7 @@ private fun CatalogueScreen(
         return
     }
 
-    val selected = training
-    Page(selected?.title ?: card?.title ?: "FitStars TV") {
+    Page(unavailableTraining?.title ?: card?.title ?: "FitStars TV") {
         val currentCard = card
         val currentPack = pack
         when {
@@ -306,13 +305,9 @@ private fun CatalogueScreen(
                 Text("Не удалось загрузить каталог")
                 Retry("Повторить") { packAttempt++ }
             }
-            selected != null && currentCard != null -> {
-                val videoId = selected.videoMedia
-                if (videoId == null) Text("Видео недоступно") else Retry("Воспроизвести") {
-                    playback = PlaybackTarget("${currentCard.section.name.lowercase()}/${currentCard.slug}/${selected.id}",
-                        selected.title, videoId)
-                }
-                if (needsPairing) ProfileRepair(onUnauthorized, focus = videoId == null)
+            unavailableTraining != null -> {
+                Text("Видео недоступно")
+                if (needsPairing) ProfileRepair(onUnauthorized, focus = true)
             }
             currentPack != null -> {
                 if (needsPairing) {
@@ -337,7 +332,16 @@ private fun CatalogueScreen(
                         next = choices.nextOffset?.let { { goToTrainingPage(it) } },
                     ) {
                         trainingFocus = it
-                        training = choices.items[it]
+                        val lesson = choices.items[it]
+                        val videoId = lesson.videoMedia
+                        if (videoId == null) {
+                            unavailableTraining = lesson
+                        } else {
+                            playback = PlaybackTarget(
+                                "${currentPack.section.name.lowercase()}/${currentPack.slug}/${lesson.id}",
+                                lesson.title, videoId,
+                            )
+                        }
                     }
                 }
             }
