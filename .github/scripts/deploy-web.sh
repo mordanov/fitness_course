@@ -15,15 +15,18 @@ image_for() {
         docker inspect --format '{{.Config.Image}}' "$container"
 }
 
+image_repo=ghcr.io/mordanov/fitstars-course
+
 previous_image=$(image_for)
-if [[ ! "$previous_image" =~ ^fitstars-course:([0-9a-f]{7,40})$ ]]; then
-    echo "Expected an existing FitStars service running a versioned local image" >&2
-    exit 1
+if [[ "$previous_image" =~ ^ghcr\.io/mordanov/fitstars-course:([0-9a-f]{7,40})$ ]]; then
+    previous_tag=${BASH_REMATCH[1]}
+else
+    previous_tag=""
+    echo "No previous ghcr.io image found; deploying without rollback" >&2
 fi
-previous_tag=${BASH_REMATCH[1]}
 
 start_version() {
-    FITSTARS_IMAGE_REPOSITORY=$service FITSTARS_IMAGE_TAG=$1 \
+    FITSTARS_IMAGE_REPOSITORY=$image_repo FITSTARS_IMAGE_TAG=$1 \
         docker compose up -d --no-deps --no-build --pull never "$service"
 }
 
@@ -31,7 +34,7 @@ check_version() {
     local response
     response=$(curl --fail --silent --show-error --max-time 10 --retry 6 \
         --retry-all-errors --retry-delay 2 https://fitness.miveralta.ru/health) &&
-        [[ "$response" == '{"ok":true}' && "$(image_for)" == "$service:$1" ]]
+        [[ "$response" == '{"ok":true}' && "$(image_for)" == "$image_repo:$1" ]]
 }
 
 env_tmp=$(mktemp .fitstars-env.XXXXXX)
@@ -40,9 +43,13 @@ cleanup() {
     local status=$?
     rm -f -- "$env_tmp"
     if (( rollback )); then
-        echo "Deployment failed; restoring $previous_image" >&2
-        if ! start_version "$previous_tag" || ! check_version "$previous_tag"; then
-            echo "Rollback failed; check the FitStars service on the VPS" >&2
+        if [[ -n "$previous_tag" ]]; then
+            echo "Deployment failed; restoring $previous_image" >&2
+            if ! start_version "$previous_tag" || ! check_version "$previous_tag"; then
+                echo "Rollback failed; check the FitStars service on the VPS" >&2
+            fi
+        else
+            echo "Deployment failed; no previous version to roll back to" >&2
         fi
     fi
     exit "$status"
@@ -51,6 +58,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+docker pull "$image_repo:$revision"
 rollback=1
 start_version "$revision"
 check_version "$revision"
