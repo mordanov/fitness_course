@@ -44,6 +44,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +61,7 @@ import androidx.tv.material3.darkColorScheme
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -648,8 +650,12 @@ private fun PackCover(
             if (failure is CancellationException) throw failure
         }
     }
+    val context = LocalContext.current
     AsyncImage(
-        model = url, contentDescription = null, contentScale = ContentScale.Crop,
+        model = url?.let {
+            ImageRequest.Builder(context).data(it).memoryCacheKey(id).diskCacheKey(id).build()
+        },
+        contentDescription = null, contentScale = ContentScale.Crop,
         modifier = modifier,
     )
 }

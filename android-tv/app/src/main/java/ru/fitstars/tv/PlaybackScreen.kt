@@ -18,7 +18,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.Text
 import kotlinx.coroutines.CancellationException
@@ -35,7 +38,15 @@ internal fun PlaybackScreen(
     onWatched: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val player = remember { ExoPlayer.Builder(context).build() }
+    val player = remember {
+        val dataSourceFactory = CacheDataSource.Factory()
+            .setCache(VideoCache.get(context))
+            .setUpstreamDataSourceFactory(DefaultHttpDataSource.Factory())
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .build()
+    }
     var error by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     var renewed by remember { mutableStateOf(false) }
@@ -88,7 +99,10 @@ internal fun PlaybackScreen(
         error = false
         try {
             val link = api.media(token, target.mediaId)
-            player.setMediaItem(MediaItem.fromUri(link.url), position)
+            player.setMediaItem(
+                MediaItem.Builder().setUri(link.url).setCustomCacheKey(target.mediaId).build(),
+                position,
+            )
             player.prepare()
             player.playWhenReady = play
         } catch (failure: Exception) {
